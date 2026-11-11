@@ -61,7 +61,7 @@ Avisos mantidos na tela: o educador é responsável pelos dispositivos e devolve
 
 ## Avisos por e-mail
 
-- A cada pedido novo, e-mail para daniel.suzarte@maplebearfreguesia.com.br com o resultado da checagem.
+- A cada pedido novo, e-mail com o resultado da checagem para a conta institucional da escola, enviado e recebido por ela mesma. O endereço fica só no segredo `AVISO_PARA` do Supabase, fora do repositório.
 
 ## Arquitetura
 

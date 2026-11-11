@@ -37,7 +37,7 @@
 - **Ordem de chegada garantida no banco** por `pg_advisory_xact_lock` por dispositivo e data. Dois envios ao mesmo tempo nunca reservam a mesma unidade.
 - **Teto por turma** fica na tabela `turmas.alunos`. Enquanto estiver vazio, o teto é o estoque do dispositivo. Os números são preenchidos pelo responsável no painel, nunca no repositório.
 - **Responsável** fica na tabela `responsaveis`, preenchida à mão no SQL Editor. O e-mail não entra no repositório.
-- **E-mail** sai pela Gmail API, com um refresh token da conta do responsável. O app é "Interno" no projeto Google Cloud `tablets-ipads`, com escopo `https://www.googleapis.com/auth/gmail.send`. Se o e-mail falhar, o pedido continua gravado e fica com `aviso_enviado = false`.
+- **E-mail** sai pela Gmail API, com um refresh token da conta institucional da escola, que envia para ela mesma. O app é "Interno" no projeto Google Cloud `tablets-ipads`, com escopo `https://www.googleapis.com/auth/gmail.send`. Se o e-mail falhar, o pedido continua gravado e fica com `aviso_enviado = false`.
 
 ## Estrutura de arquivos
 
@@ -181,14 +181,14 @@ package.json                  { "type": "module", "scripts": { "test": "node --t
   - `mensagemRfc2822(de: string, para: string, assunto: string, texto: string): string` em `aviso.ts`, com assunto em `=?UTF-8?B?...?=`, corpo `text/plain; charset=UTF-8` em base64, saída em base64url.
   - `enviarGmail(raw: string): Promise<void>` em `gmail.ts`: troca `GMAIL_REFRESH_TOKEN` por access token em `https://oauth2.googleapis.com/token` (usando `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET`) e faz `POST https://gmail.googleapis.com/gmail/v1/users/me/messages/send` com `{ raw }`. Lança erro se a resposta não for 2xx.
   - `POST /functions/v1/pedido` com corpo `{ professor, turma, dispositivo, quantidade, data, inicio, fim, observacao }` e o JWT do professor. Resposta 200: `{ id, checagem, quantidade_reservada, motivo }`. Erro do banco `42501` → 403 `{ erro: <mensagem> }`; `22023` ou `23514` → 400 `{ erro: <mensagem> }`; outros → 500 `{ erro: "Não foi possível registrar agora. Tente de novo em alguns minutos." }`.
-- Segredos (Supabase, nunca no repositório): `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN`, `AVISO_PARA` (e-mail do responsável), `PAINEL_URL`.
+- Segredos (Supabase, nunca no repositório): `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN`, `AVISO_PARA` (conta institucional da escola), `PAINEL_URL`.
 - O e-mail sai depois da resposta ao professor estar garantida: chamar `criar_pedido` com o cliente do usuário (header `Authorization` repassado), depois `EdgeRuntime.waitUntil(avisar(...))`, que envia e chama `marcar_aviso` com o cliente `service_role`. Falha no envio só gera `console.error` com o id do pedido, sem dados pessoais.
 
 - [ ] **Passo 1: Escrever `aviso_test.ts`:** `montarAviso` com um pedido `parcial` fictício (professor "Professor Teste", `Year 6`, `ipad`, 20 pedidos, 10 reservados, `2026-12-01`, `08:30`–`09:30`) gera o assunto `[Tablets] Conflito parcial — Year 6, 01/12/2026 08:30–09:30`, e o texto contém "iPad", "Reservados: 10 de 20" e o link do painel. Observação vazia vira "—". `mensagemRfc2822` decodificada contém `Subject: =?UTF-8?B?` e o texto original.
 - [ ] **Passo 2: Rodar** `deno test supabase/functions/_shared/aviso_test.ts`. Esperado: FAIL, módulo inexistente. Se o Deno não estiver instalado, avisar o responsável antes de instalar.
 - [ ] **Passo 3: Implementar** `aviso.ts`, `gmail.ts` e `pedido/index.ts`, com CORS liberado só para `https://maple-freguesia.github.io`.
 - [ ] **Passo 4: Rodar o teste.** Esperado: PASS.
-- [ ] **Passo 5: Passo do responsável, fora do repositório:** no projeto Google Cloud `tablets-ipads`, ativar a Gmail API, incluir o escopo `gmail.send`, criar um client OAuth separado `aviso-email` (Aplicativo da Web, redirecionamento `https://developers.google.com/oauthplayground`) e gerar o refresh token pelo OAuth Playground com esse client, logado como o responsável. `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET` são os do `aviso-email`, não os do login. Depois, cadastrar os cinco segredos em Supabase → Edge Functions → Secrets.
+- [ ] **Passo 5: Passo do responsável, fora do repositório:** no projeto Google Cloud `tablets-ipads`, ativar a Gmail API, incluir o escopo `gmail.send`, criar um client OAuth separado `aviso-email` (Aplicativo da Web, redirecionamento `https://developers.google.com/oauthplayground`) e gerar o refresh token pelo OAuth Playground com esse client, logado na conta institucional da escola. `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET` são os do `aviso-email`, não os do login. Depois, cadastrar os cinco segredos em Supabase → Edge Functions → Secrets.
 - [ ] **Passo 6: Pedir confirmação e publicar** a função `pedido` com `deploy_edge_function` (`verify_jwt = true`).
 - [ ] **Passo 7: Commit** "Função de pedido e aviso por e-mail".
 
