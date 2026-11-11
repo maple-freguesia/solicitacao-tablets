@@ -188,7 +188,7 @@ package.json                  { "type": "module", "scripts": { "test": "node --t
 - [ ] **Passo 2: Rodar** `deno test supabase/functions/_shared/aviso_test.ts`. Esperado: FAIL, módulo inexistente. Se o Deno não estiver instalado, avisar o responsável antes de instalar.
 - [ ] **Passo 3: Implementar** `aviso.ts`, `gmail.ts` e `pedido/index.ts`, com CORS liberado só para `https://maple-freguesia.github.io`.
 - [ ] **Passo 4: Rodar o teste.** Esperado: PASS.
-- [ ] **Passo 5: Passo do responsável, fora do repositório:** no projeto Google Cloud `tablets-ipads`, ativar a Gmail API, incluir o escopo `gmail.send` e gerar o refresh token pelo OAuth Playground com o próprio client. Depois, cadastrar os cinco segredos em Supabase → Edge Functions → Secrets.
+- [ ] **Passo 5: Passo do responsável, fora do repositório:** no projeto Google Cloud `tablets-ipads`, ativar a Gmail API, incluir o escopo `gmail.send`, criar um client OAuth separado `aviso-email` (Aplicativo da Web, redirecionamento `https://developers.google.com/oauthplayground`) e gerar o refresh token pelo OAuth Playground com esse client, logado como o responsável. `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET` são os do `aviso-email`, não os do login. Depois, cadastrar os cinco segredos em Supabase → Edge Functions → Secrets.
 - [ ] **Passo 6: Pedir confirmação e publicar** a função `pedido` com `deploy_edge_function` (`verify_jwt = true`).
 - [ ] **Passo 7: Commit** "Função de pedido e aviso por e-mail".
 
