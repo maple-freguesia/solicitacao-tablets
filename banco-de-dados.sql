@@ -238,3 +238,96 @@ revoke all on function public.ocupado(text, date, time, time, uuid) from public,
 revoke all on function public.resultado_checagem(int, int) from public, anon, authenticated;
 revoke all on function public.criar_pedido(text, text, text, int, date, time, time, text) from public, anon;
 grant execute on function public.criar_pedido(text, text, text, int, date, time, time, text) to authenticated;
+
+-- =====================================================================
+-- Seção 003: ações do painel (só o responsável)
+-- marcar_andamento e checar_de_novo: authenticated, com conferência de eh_responsavel().
+-- marcar_aviso: só service_role (chamada pela função de e-mail no servidor).
+-- =====================================================================
+
+-- Muda o andamento do pedido e registra no histórico (quem = e-mail da conta, nunca parâmetro).
+create function public.marcar_andamento(p_id uuid, p_andamento text) returns void
+language plpgsql volatile security definer set search_path = ''
+as $$
+declare
+  v_de text;
+begin
+  if not public.eh_responsavel() then
+    raise exception 'Acesso só do responsável.' using errcode = '42501';
+  end if;
+  if p_andamento is null
+     or p_andamento not in ('pendente', 'entregue', 'para_amanha', 'para_depois', 'cancelado') then
+    raise exception 'Andamento inválido.' using errcode = '22023';
+  end if;
+
+  select p.andamento into v_de from public.pedidos p where p.id = p_id for update;
+  if not found then
+    raise exception 'Pedido não encontrado.' using errcode = '22023';
+  end if;
+
+  update public.pedidos set andamento = p_andamento where id = p_id;
+  insert into public.historico (pedido_id, por, de, para)
+  values (p_id, public.email_da_escola(), v_de, p_andamento);
+end
+$$;
+
+-- Refaz a checagem do pedido com o estoque de agora, sem contar o próprio pedido.
+-- Mesma trava e mesma conta de criar_pedido; as regras vêm de resultado_checagem.
+create function public.checar_de_novo(p_id uuid) returns public.pedidos
+language plpgsql volatile security definer set search_path = ''
+as $$
+declare
+  v_ped public.pedidos;
+  v_total int;
+  v_livre int;
+  v_res record;
+begin
+  if not public.eh_responsavel() then
+    raise exception 'Acesso só do responsável.' using errcode = '42501';
+  end if;
+
+  select * into v_ped from public.pedidos where id = p_id;
+  if not found then
+    raise exception 'Pedido não encontrado.' using errcode = '22023';
+  end if;
+
+  -- dispositivo e data não mudam; a trava vem antes de reler o pedido
+  perform pg_advisory_xact_lock(hashtext(v_ped.dispositivo || v_ped.data::text));
+
+  select * into v_ped from public.pedidos where id = p_id for update;
+  if v_ped.andamento = 'cancelado' then
+    raise exception 'Pedido cancelado.' using errcode = '22023';
+  end if;
+
+  select d.total into v_total from public.dispositivos d where d.codigo = v_ped.dispositivo;
+  v_livre := greatest(v_total - public.ocupado(v_ped.dispositivo, v_ped.data, v_ped.inicio, v_ped.fim, p_id), 0);
+  select * into v_res from public.resultado_checagem(v_livre, v_ped.quantidade);
+
+  update public.pedidos
+     set checagem = v_res.checagem,
+         quantidade_reservada = v_res.quantidade_reservada,
+         motivo = v_res.motivo
+   where id = p_id
+  returning * into v_ped;
+  return v_ped;
+end
+$$;
+
+-- Marca que o e-mail de aviso foi enviado (chamada só pelo servidor).
+create function public.marcar_aviso(p_id uuid) returns void
+language plpgsql volatile security definer set search_path = ''
+as $$
+begin
+  update public.pedidos set aviso_enviado = true where id = p_id;
+  if not found then
+    raise exception 'Pedido não encontrado.' using errcode = '22023';
+  end if;
+end
+$$;
+
+revoke all on function public.marcar_andamento(uuid, text) from public, anon, authenticated;
+revoke all on function public.checar_de_novo(uuid) from public, anon, authenticated;
+revoke all on function public.marcar_aviso(uuid) from public, anon, authenticated;
+grant execute on function public.marcar_andamento(uuid, text) to authenticated;
+grant execute on function public.checar_de_novo(uuid) to authenticated;
+grant execute on function public.marcar_aviso(uuid) to service_role;

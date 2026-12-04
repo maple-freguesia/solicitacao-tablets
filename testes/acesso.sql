@@ -16,6 +16,7 @@ declare
   u_prof uuid := gen_random_uuid();
   u_resp uuid := gen_random_uuid();
   v int; v_txt text; v_ped uuid; u_caso uuid;
+  v_a uuid; v_b uuid; v_c uuid; v_chk text;
   caso record;
 begin
   -- ================= preparação =================
@@ -136,6 +137,121 @@ begin
     k := k + 1; falhas := falhas || E'\n- authenticated leu responsaveis';
   exception when insufficient_privilege then null; end;
   reset role;
+
+  -- ================= ações do painel (seção 003) =================
+  -- pedido A (30, pendente) na frente; B (40) logo depois do mesmo horário, parcial com 10;
+  -- C (40) sozinho em outro dia, disponível.
+  insert into public.pedidos (id, email, professor, turma, dispositivo, quantidade, quantidade_reservada,
+                              data, inicio, fim, checagem)
+    values (gen_random_uuid(), 't-prof' || d, 'Professor Teste', 'Year 1', 'ipad', 30, 30,
+            current_date + 2, '10:00', '11:00', 'disponivel')
+    returning id into v_a;
+  insert into public.pedidos (id, email, professor, turma, dispositivo, quantidade, quantidade_reservada,
+                              data, inicio, fim, checagem, motivo)
+    values (gen_random_uuid(), 't-prof' || d, 'Professor Teste', 'Year 2A', 'ipad', 40, 10,
+            current_date + 2, '10:00', '11:00', 'parcial', 'Só há 10 de 40 disponíveis nesse horário.')
+    returning id into v_b;
+  insert into public.pedidos (id, email, professor, turma, dispositivo, quantidade, quantidade_reservada,
+                              data, inicio, fim, checagem)
+    values (gen_random_uuid(), 't-prof' || d, 'Professor Teste', 'Year 3', 'ipad', 40, 40,
+            current_date + 3, '10:00', '11:00', 'disponivel')
+    returning id into v_c;
+
+  -- permissões das funções
+  n := n + 1; if not has_function_privilege('authenticated', 'public.marcar_andamento(uuid, text)', 'execute')
+      or not has_function_privilege('authenticated', 'public.checar_de_novo(uuid)', 'execute')
+      or has_function_privilege('anon', 'public.marcar_andamento(uuid, text)', 'execute')
+      or has_function_privilege('anon', 'public.checar_de_novo(uuid)', 'execute') then
+    k := k + 1; falhas := falhas || E'\n- grants de marcar_andamento/checar_de_novo incorretos'; end if;
+  n := n + 1; if has_function_privilege('authenticated', 'public.marcar_aviso(uuid)', 'execute')
+      or has_function_privilege('anon', 'public.marcar_aviso(uuid)', 'execute')
+      or not has_function_privilege('service_role', 'public.marcar_aviso(uuid)', 'execute') then
+    k := k + 1; falhas := falhas || E'\n- grants de marcar_aviso incorretos (só service_role)'; end if;
+
+  -- professor não pode usar as ações
+  perform set_config('request.jwt.claims', json_build_object('sub', u_prof, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  n := n + 1; begin perform public.marcar_andamento(v_a, 'entregue'); v_txt := 'sem erro';
+  exception when others then v_txt := sqlstate; end;
+  if v_txt is distinct from '42501' then k := k + 1; falhas := falhas || E'\n- professor executou marcar_andamento: ' || v_txt; end if;
+  n := n + 1; begin perform public.checar_de_novo(v_b); v_txt := 'sem erro';
+  exception when others then v_txt := sqlstate; end;
+  if v_txt is distinct from '42501' then k := k + 1; falhas := falhas || E'\n- professor executou checar_de_novo: ' || v_txt; end if;
+  -- authenticated (mesmo responsável) não executa marcar_aviso
+  n := n + 1; begin perform public.marcar_aviso(v_a); v_txt := 'sem erro';
+  exception when others then v_txt := sqlstate; end;
+  if v_txt is distinct from '42501' then k := k + 1; falhas := falhas || E'\n- authenticated executou marcar_aviso: ' || v_txt; end if;
+  reset role;
+  n := n + 1; select andamento into v_txt from public.pedidos where id = v_a;
+  if v_txt <> 'pendente' then k := k + 1; falhas := falhas || E'\n- professor alterou o andamento'; end if;
+
+  -- responsável usa as ações
+  perform set_config('request.jwt.claims', json_build_object('sub', u_resp, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  n := n + 1; begin perform public.marcar_aviso(v_a); v_txt := 'sem erro';
+  exception when others then v_txt := sqlstate; end;
+  if v_txt is distinct from '42501' then k := k + 1; falhas := falhas || E'\n- responsável (authenticated) executou marcar_aviso: ' || v_txt; end if;
+
+  perform public.marcar_andamento(v_a, 'entregue');
+  reset role;
+  n := n + 1; select andamento into v_txt from public.pedidos where id = v_a;
+  if v_txt <> 'entregue' then k := k + 1; falhas := falhas || E'\n- andamento não virou entregue'; end if;
+  n := n + 1; select count(*) into v from public.historico
+    where pedido_id = v_a and de = 'pendente' and para = 'entregue' and por = 't-resp' || d;
+  if v <> 1 then k := k + 1; falhas := falhas || E'\n- histórico da mudança pendente -> entregue ausente ou com "por" errado'; end if;
+
+  set local role authenticated;
+  n := n + 1; begin perform public.marcar_andamento(v_a, 'xyz'); v_txt := 'sem erro';
+  exception when others then v_txt := sqlstate; end;
+  if v_txt is distinct from '22023' then k := k + 1; falhas := falhas || E'\n- andamento inválido: ' || v_txt; end if;
+  n := n + 1; begin perform public.marcar_andamento(gen_random_uuid(), 'entregue'); v_txt := 'sem erro';
+  exception when others then v_txt := sqlstate; end;
+  if v_txt is distinct from '22023' then k := k + 1; falhas := falhas || E'\n- pedido inexistente em marcar_andamento: ' || v_txt; end if;
+  n := n + 1; begin perform public.checar_de_novo(gen_random_uuid()); v_txt := 'sem erro';
+  exception when others then v_txt := sqlstate; end;
+  if v_txt is distinct from '22023' then k := k + 1; falhas := falhas || E'\n- pedido inexistente em checar_de_novo: ' || v_txt; end if;
+  reset role;
+  n := n + 1; select andamento into v_txt from public.pedidos where id = v_a;
+  if v_txt <> 'entregue' then k := k + 1; falhas := falhas || E'\n- andamento inválido alterou o pedido'; end if;
+
+  -- checar_de_novo: o pedido não conta contra si mesmo (C, 40 sozinho, continua disponível)
+  set local role authenticated;
+  select checagem, quantidade_reservada, motivo into v_chk, v, v_txt from public.checar_de_novo(v_c);
+  reset role;
+  n := n + 1; if v_chk is distinct from 'disponivel' or v is distinct from 40 or v_txt is not null then
+    k := k + 1; falhas := falhas || format(E'\n- pedido sozinho contou contra si mesmo: %s/%s/%s', v_chk, v, v_txt); end if;
+
+  -- com A ainda na frente (30), B continua parcial com 10
+  set local role authenticated;
+  select checagem, quantidade_reservada, motivo into v_chk, v, v_txt from public.checar_de_novo(v_b);
+  reset role;
+  n := n + 1; if v_chk is distinct from 'parcial' or v is distinct from 10
+      or v_txt is distinct from 'Só há 10 de 40 disponíveis nesse horário.' then
+    k := k + 1; falhas := falhas || format(E'\n- B deveria seguir parcial/10: %s/%s/%s', v_chk, v, v_txt); end if;
+
+  -- cancelado o pedido de 30 da frente, B passa a disponível com 40
+  set local role authenticated;
+  perform public.marcar_andamento(v_a, 'cancelado');
+  select checagem, quantidade_reservada, motivo into v_chk, v, v_txt from public.checar_de_novo(v_b);
+  reset role;
+  n := n + 1; if v_chk is distinct from 'disponivel' or v is distinct from 40 or v_txt is not null then
+    k := k + 1; falhas := falhas || format(E'\n- B deveria virar disponível/40: %s/%s/%s', v_chk, v, v_txt); end if;
+  n := n + 1; select checagem || '/' || quantidade_reservada into v_txt from public.pedidos where id = v_b;
+  if v_txt <> 'disponivel/40' then k := k + 1; falhas := falhas || E'\n- checar_de_novo não regravou o pedido'; end if;
+
+  -- pedido cancelado não é checado de novo
+  set local role authenticated;
+  n := n + 1; begin perform public.checar_de_novo(v_a); v_txt := 'sem erro';
+  exception when others then v_txt := sqlstate || ' ' || sqlerrm; end;
+  reset role;
+  if v_txt is distinct from '22023 Pedido cancelado.' then k := k + 1; falhas := falhas || E'\n- checar_de_novo em cancelado: ' || v_txt; end if;
+
+  -- marcar_aviso só pelo service_role
+  set local role service_role;
+  perform public.marcar_aviso(v_b);
+  reset role;
+  n := n + 1; if not (select aviso_enviado from public.pedidos where id = v_b) then
+    k := k + 1; falhas := falhas || E'\n- marcar_aviso não marcou o aviso'; end if;
 
   -- responsável com e-mail NÃO confirmado em auth.users perde o poder, mesmo que o JWT
   -- traga user_metadata.email_verified = true (ou um valor inválido, que não pode dar erro)
