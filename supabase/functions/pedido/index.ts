@@ -74,7 +74,7 @@ Deno.serve(async (req) => {
     p_data: b.data,
     p_inicio: b.inicio,
     p_fim: b.fim,
-    p_observacao: (b.observacao as string | null | undefined) ?? "",
+    p_observacao: (b.observacao as string | null | undefined) || null,
   });
 
   if (error) {

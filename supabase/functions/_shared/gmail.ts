@@ -10,14 +10,21 @@ export async function enviarGmail(raw: string): Promise<void> {
       refresh_token: Deno.env.get("GMAIL_REFRESH_TOKEN") ?? "",
       grant_type: "refresh_token",
     }),
+    signal: AbortSignal.timeout(10000),
   });
-  if (!token.ok) throw new Error(`token Google: HTTP ${token.status}`);
-  const { access_token } = await token.json();
+  const dadosToken = await token.json().catch(() => ({}));
+  if (!token.ok) throw new Error(`token Google: HTTP ${token.status} ${dadosToken?.error ?? "sem detalhe"}`);
+  const access_token = dadosToken?.access_token;
+  if (!access_token) throw new Error("token Google: resposta sem access_token");
 
   const envio = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
     method: "POST",
     headers: { Authorization: `Bearer ${access_token}`, "Content-Type": "application/json" },
     body: JSON.stringify({ raw }),
+    signal: AbortSignal.timeout(10000),
   });
-  if (!envio.ok) throw new Error(`Gmail: HTTP ${envio.status}`);
+  if (!envio.ok) {
+    const dados = await envio.json().catch(() => ({}));
+    throw new Error(`Gmail: HTTP ${envio.status} ${dados?.error?.status ?? ""} ${dados?.error?.message ?? ""}`.trim());
+  }
 }

@@ -4,7 +4,7 @@ import { erroParaProfessor, formatoValido } from "./erros.ts";
 
 const viola = (c: string) => `new row for relation "pedidos" violates check constraint "${c}"`;
 
-test("42501 e 22023 repassam a mensagem do banco", () => {
+test("22023 repassa a mensagem; 42501 só repassa o texto próprio de criar_pedido", () => {
   assert.deepEqual(erroParaProfessor("42501", "Use seu e-mail @x."), { status: 403, erro: "Use seu e-mail @x." });
   assert.deepEqual(erroParaProfessor("22023", "Data no passado."), { status: 400, erro: "Data no passado." });
 });
