@@ -24,3 +24,13 @@ export function validarPedido(campos, hojeIso) {
   if (String(c.observacao ?? '').length > 500) erros.push('A observação pode ter até 500 caracteres.');
   return erros;
 }
+
+// Texto mostrado ao professor depois do envio, conforme a checagem do banco.
+export function textoDoResultado(r) {
+  if (r.checagem === 'disponivel') {
+    const n = r.quantidade_reservada;
+    return `Pedido registrado. ${n === 1 ? 'Há 1 disponível' : `Há ${n} disponíveis`} para você.`;
+  }
+  if (r.checagem === 'parcial') return `Pedido registrado com conflito parcial: ${r.motivo} O TI vai entrar em contato.`;
+  return 'Pedido registrado, mas não há aparelhos disponíveis nesse horário. O TI vai entrar em contato.';
+}

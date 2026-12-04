@@ -58,3 +58,17 @@ test('hojeEmSaoPaulo usa o fuso de São Paulo', () => {
   assert.equal(hojeEmSaoPaulo(new Date('2026-11-12T02:30:00Z')), '2026-11-11');
   assert.equal(hojeEmSaoPaulo(new Date('2026-11-12T03:30:00Z')), '2026-11-12');
 });
+
+import { textoDoResultado } from '../js/regras.js';
+
+test('textoDoResultado: disponível, singular e plural', () => {
+  assert.equal(textoDoResultado({ checagem: 'disponivel', quantidade_reservada: 1 }), 'Pedido registrado. Há 1 disponível para você.');
+  assert.equal(textoDoResultado({ checagem: 'disponivel', quantidade_reservada: 12 }), 'Pedido registrado. Há 12 disponíveis para você.');
+});
+
+test('textoDoResultado: parcial e conflito', () => {
+  assert.equal(textoDoResultado({ checagem: 'parcial', motivo: 'Só há 2 de 5 disponíveis nesse horário.' }),
+    'Pedido registrado com conflito parcial: Só há 2 de 5 disponíveis nesse horário. O TI vai entrar em contato.');
+  assert.equal(textoDoResultado({ checagem: 'conflito', motivo: 'Nenhum disponível nesse horário.' }),
+    'Pedido registrado, mas não há aparelhos disponíveis nesse horário. O TI vai entrar em contato.');
+});

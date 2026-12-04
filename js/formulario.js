@@ -1,5 +1,5 @@
 import { entrar, sair, sessaoAtual, chamar, listarTurmas, listarDispositivos } from './supabase.js';
-import { validarPedido, hojeEmSaoPaulo } from './regras.js';
+import { validarPedido, hojeEmSaoPaulo, textoDoResultado } from './regras.js';
 
 const DOMINIO = '@maplebearfreguesia.com.br';
 const $ = (id) => document.getElementById(id);
@@ -76,12 +76,6 @@ function lerCampos() {
     fim: $('fim').value,
     observacao: obs === '' ? null : obs,
   };
-}
-
-function textoDoResultado(r) {
-  if (r.checagem === 'disponivel') return `Pedido registrado. Há ${r.quantidade_reservada} disponíveis para você.`;
-  if (r.checagem === 'parcial') return `Pedido registrado com conflito parcial: ${r.motivo} O TI vai entrar em contato.`;
-  return `Pedido registrado, mas ${r.motivo} O TI vai entrar em contato.`;
 }
 
 form.addEventListener('submit', async (e) => {
