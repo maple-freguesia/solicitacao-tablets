@@ -109,6 +109,27 @@ begin
   select sum(quantidade_reservada) into v from public.pedidos;
   n := n + 1; if v <> 40 then k := k + 1; falhas := falhas || format(E'\n- soma reservada de dois pedidos de 30: %s, esperado 40', v); end if;
 
+  -- ================= teto da turma: só com alunos cadastrados =================
+  delete from public.pedidos;
+  update public.turmas set alunos = null where nome = 'Year 1';
+  set local role authenticated;
+  r := public.criar_pedido('Professor Teste', 'Year 1', 'samsung', 5, dia, '08:00', '09:00', null);
+  reset role;
+  n := n + 1; if r.checagem is distinct from 'parcial' or r.quantidade_reservada <> 3 then
+    k := k + 1; falhas := falhas || format(E'\n- Samsung 5 sem alunos: %s/%s, esperado parcial/3', r.checagem, r.quantidade_reservada); end if;
+
+  delete from public.pedidos;
+  update public.turmas set alunos = 20 where nome = 'Year 1';
+  set local role authenticated;
+  n := n + 1; begin
+    perform public.criar_pedido('Professor Teste', 'Year 1', 'ipad', 25, dia, '08:00', '09:00', null);
+    k := k + 1; falhas := falhas || E'\n- 25 acima dos 20 alunos foi aceito';
+  exception when sqlstate '22023' then
+    if sqlerrm <> 'A quantidade passa do número de alunos da turma (20).' then
+      k := k + 1; falhas := falhas || E'\n- mensagem do teto (20): ' || sqlerrm; end if;
+  end;
+  reset role;
+
   -- ================= erros =================
   delete from public.pedidos;
   update public.turmas set alunos = 25 where nome = 'Year 5';

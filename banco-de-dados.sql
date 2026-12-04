@@ -209,14 +209,15 @@ begin
     raise exception 'Quantidade inválida.' using errcode = '22023';
   end if;
 
-  select d.total, coalesce(t.alunos, d.total) into v_total, v_teto
+  select d.total, t.alunos into v_total, v_teto
   from public.dispositivos d
   left join public.turmas t on t.nome = p_turma
   where d.codigo = p_dispositivo;
   if v_total is null then
     raise exception 'Dispositivo inválido.' using errcode = '22023';
   end if;
-  if p_quantidade > v_teto then
+  -- sem número de alunos cadastrado não há teto de turma: o que passa do estoque vira parcial/conflito
+  if v_teto is not null and p_quantidade > v_teto then
     raise exception 'A quantidade passa do número de alunos da turma (%).', v_teto using errcode = '22023';
   end if;
 
