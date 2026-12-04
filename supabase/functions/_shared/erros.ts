@@ -8,7 +8,12 @@ const CONFIRA = "Confira os dados do pedido.";
 
 export function erroParaProfessor(code: string, message: string, details?: string): ErroProfessor {
   const texto = `${message ?? ""} ${details ?? ""}`;
-  if (code === "42501" || code === "22023") return { status: code === "42501" ? 403 : 400, erro: message };
+  if (code === "42501") {
+    // Só o texto em português levantado por criar_pedido passa; o do Postgres (inglês) é trocado.
+    if ((message ?? "").startsWith("Use seu e-mail")) return { status: 403, erro: message };
+    return { status: 403, erro: "Use seu e-mail @maplebearfreguesia.com.br." };
+  }
+  if (code === "22023") return { status: 400, erro: message };
   if (code === "23514") {
     if (texto.includes('"pedidos_check1"')) {
       return { status: 400, erro: "O horário final precisa ser depois do inicial." };

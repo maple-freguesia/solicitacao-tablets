@@ -51,3 +51,8 @@ test("regra de horário real do Postgres e regra da reserva", () => {
   assert.deepEqual(erroParaProfessor("23514", viola("pedidos_check")), { status: 400, erro: "Confira os dados do pedido." });
   assert.deepEqual(erroParaProfessor("23514", viola("pedidos_check10")), { status: 400, erro: "Confira os dados do pedido." });
 });
+
+test("42501: texto próprio passa, o do Postgres vira português", () => {
+  assert.deepEqual(erroParaProfessor("42501", "Use seu e-mail @maplebearfreguesia.com.br."), { status: 403, erro: "Use seu e-mail @maplebearfreguesia.com.br." });
+  assert.deepEqual(erroParaProfessor("42501", "permission denied for function criar_pedido"), { status: 403, erro: "Use seu e-mail @maplebearfreguesia.com.br." });
+});

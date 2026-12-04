@@ -58,8 +58,13 @@ Deno.serve(async (req) => {
     return resposta(req, 400, { erro: "Confira os dados do pedido." });
   }
 
+  const autorizacao = req.headers.get("Authorization") ?? "";
+  if (!autorizacao.startsWith("Bearer ")) {
+    return resposta(req, 401, { erro: "Entre com seu e-mail da escola para fazer o pedido." });
+  }
+
   const usuario = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
-    global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } },
+    global: { headers: { Authorization: autorizacao } },
   });
   const { data, error } = await usuario.rpc("criar_pedido", {
     p_professor: b.professor,
