@@ -5,9 +5,9 @@
 --   "TESTES OK: <n> verificações"             -> passou
 --   "FALHAS: <k> de <n> verificações" + lista -> falhou
 -- Todos os e-mails são fictícios.
--- O e-mail verificado vem do JWT: auth.jwt() -> 'user_metadata' ->> 'email_verified'
--- (é onde o Supabase coloca o email_verified do Google). Aqui os claims são simulados
--- com set_config('request.jwt.claims', ...).
+-- O JWT simulado só leva o "sub" (id do usuário). E-mail e confirmação vêm da linha
+-- em auth.users (email, email_confirmed_at). user_metadata do JWT é ignorado de propósito:
+-- o usuário pode alterá-lo.
 -- =====================================================================
 do $teste$
 declare
@@ -15,7 +15,7 @@ declare
   d constant text := '@maplebearfreguesia.com.br';
   u_prof uuid := gen_random_uuid();
   u_resp uuid := gen_random_uuid();
-  v int; v_txt text; v_ped uuid;
+  v int; v_txt text; v_ped uuid; u_caso uuid;
   caso record;
 begin
   -- ================= preparação =================
@@ -92,8 +92,7 @@ begin
   reset role;
 
   -- ================= professor da escola (verificado) =================
-  perform set_config('request.jwt.claims', json_build_object('sub', u_prof, 'role', 'authenticated',
-    'email', 't-prof' || d, 'user_metadata', json_build_object('email_verified', true))::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', u_prof, 'role', 'authenticated')::text, true);
   set local role authenticated;
   select count(*) into v from public.turmas;
   n := n + 1; if v <> 10 then k := k + 1; falhas := falhas || format(E'\n- professor viu %s turmas, esperado 10', v); end if;
@@ -120,8 +119,7 @@ begin
   reset role;
 
   -- ================= responsável (verificado) =================
-  perform set_config('request.jwt.claims', json_build_object('sub', u_resp, 'role', 'authenticated',
-    'email', 't-resp' || d, 'user_metadata', json_build_object('email_verified', true))::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', u_resp, 'role', 'authenticated')::text, true);
   set local role authenticated;
   select count(*) into v from public.pedidos;
   n := n + 1; if v <> 1 then k := k + 1; falhas := falhas || format(E'\n- responsável viu %s pedidos, esperado 1', v); end if;
@@ -139,29 +137,46 @@ begin
   exception when insufficient_privilege then null; end;
   reset role;
 
-  -- responsável com e-mail NÃO verificado perde o poder
+  -- responsável com e-mail NÃO confirmado em auth.users perde o poder, mesmo que o JWT
+  -- traga user_metadata.email_verified = true (ou um valor inválido, que não pode dar erro)
+  update auth.users set email_confirmed_at = null where id = u_resp;
   perform set_config('request.jwt.claims', json_build_object('sub', u_resp, 'role', 'authenticated',
-    'email', 't-resp' || d, 'user_metadata', json_build_object('email_verified', false))::text, true);
+    'email', 't-resp' || d, 'user_metadata', json_build_object('email_verified', true))::text, true);
   set local role authenticated;
   select count(*) into v from public.pedidos;
   n := n + 1; if v <> 0 then k := k + 1; falhas := falhas || E'\n- responsável não verificado leu pedidos'; end if;
   select count(*) into v from public.turmas;
   n := n + 1; if v <> 0 then k := k + 1; falhas := falhas || E'\n- e-mail não verificado leu turmas'; end if;
   reset role;
+  perform set_config('request.jwt.claims', json_build_object('sub', u_resp, 'role', 'authenticated',
+    'user_metadata', json_build_object('email_verified', 'x'))::text, true);
+  set local role authenticated;
+  n := n + 1; begin
+    select count(*) into v from public.pedidos;
+    if v <> 0 then k := k + 1; falhas := falhas || E'\n- responsável não confirmado leu pedidos (metadata inválido)'; end if;
+  exception when others then
+    k := k + 1; falhas := falhas || E'\n- metadata inválido causou erro: ' || sqlerrm;
+  end;
+  reset role;
 
   -- ================= email_da_escola() =================
   for caso in select * from (values
-      ('domínio falso',        't@maplebearfreguesia.com.br.evil.com', true,  null::text),
-      ('domínio antigo',       't@maplebear.com.br',                   true,  null),
-      ('não verificado',       't-ok' || d,                            false, null),
-      ('sem email_verified',   't-ok' || d,                            null,  null),
-      ('dois arrobas',         'a@evil.com@maplebearfreguesia.com.br', true,  null),
-      ('sem parte local',      '@maplebearfreguesia.com.br',           true,  null),
-      ('maiúsculas',           'T-Maius@MapleBearFreguesia.com.br',    true,  't-maius' || d)
-    ) as t(nome, email, verificado, esperado)
+      ('domínio falso',      't1@maplebearfreguesia.com.br.evil.com', true,  null::text),
+      ('domínio antigo',     't2@maplebear.com.br',                   true,  null),
+      ('não confirmado',     't3' || d,                               false, null),
+      ('dois arrobas',       'a@evil.com@maplebearfreguesia.com.br',  true,  null),
+      ('sem parte local',    '@maplebearfreguesia.com.br',            true,  null),
+      ('maiúsculas',         'T-Maius@MapleBearFreguesia.com.br',     true,  't-maius' || d),
+      ('confirmado normal',  't4' || d,                               true,  't4' || d)
+    ) as t(nome, email, confirmado, esperado)
   loop
-    perform set_config('request.jwt.claims', json_build_object('sub', u_prof, 'role', 'authenticated',
-      'email', caso.email, 'user_metadata', json_build_object('email_verified', caso.verificado))::text, true);
+    insert into auth.users (id, email, aud, role, email_confirmed_at)
+      values (gen_random_uuid(), caso.email, 'authenticated', 'authenticated',
+              case when caso.confirmado then now() end)
+      returning id into u_caso;
+    -- metadata do JWT dizendo "verificado" não pode ajudar
+    perform set_config('request.jwt.claims', json_build_object('sub', u_caso, 'role', 'authenticated',
+      'user_metadata', json_build_object('email_verified', true))::text, true);
     set local role authenticated;
     v_txt := public.email_da_escola();
     reset role;
@@ -169,6 +184,13 @@ begin
       k := k + 1; falhas := falhas || format(E'\n- email_da_escola (%s): devolveu %s, esperado %s',
         caso.nome, coalesce(v_txt, 'null'), coalesce(caso.esperado, 'null')); end if;
   end loop;
+
+  -- sub sem linha em auth.users
+  perform set_config('request.jwt.claims', json_build_object('sub', gen_random_uuid(), 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  v_txt := public.email_da_escola();
+  reset role;
+  n := n + 1; if v_txt is not null then k := k + 1; falhas := falhas || E'\n- email_da_escola devolveu valor para usuário inexistente'; end if;
 
   -- ================= resultado (o RAISE desfaz tudo) =================
   if k > 0 then raise exception 'FALHAS: % de % verificações%', k, n, falhas; end if;

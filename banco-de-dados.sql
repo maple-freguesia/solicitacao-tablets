@@ -73,27 +73,26 @@ insert into public.turmas (nome, ordem) values
   ('Year 5', 6), ('Year 6', 7), ('Year 7', 8), ('Year 8', 9), ('Year 9', 10);
 
 -- ---------- funções de acesso ----------
--- O e-mail verificado vem do JWT: auth.jwt() -> 'user_metadata' ->> 'email_verified'
--- (onde o Supabase coloca o email_verified do Google). A conferência é sempre no servidor.
+-- "Verificado" = auth.users.email_confirmed_at preenchido, lido pelo auth.uid() do JWT.
+-- NÃO usar user_metadata do JWT: o próprio usuário pode alterá-lo (auth.updateUser).
+-- A conferência é sempre no servidor.
 
--- E-mail do JWT em minúsculas, se for @maplebearfreguesia.com.br (exato) e verificado; senão, null.
+-- E-mail da conta em minúsculas, se for @maplebearfreguesia.com.br (exato) e confirmado; senão, null.
 create function public.email_da_escola() returns text
 language sql stable security definer set search_path = ''
 as $$
-  select case
-    when lower(auth.jwt() ->> 'email') ~ '^[^@[:space:]]+@maplebearfreguesia\.com\.br$'
-     and coalesce((auth.jwt() -> 'user_metadata' ->> 'email_verified')::boolean, false)
-    then lower(auth.jwt() ->> 'email')
-  end
+  select lower(u.email)
+  from auth.users u
+  where u.id = auth.uid()
+    and u.email_confirmed_at is not null
+    and lower(u.email) ~ '^[^@[:space:]]+@maplebearfreguesia\.com\.br$'
 $$;
 
--- Verdadeiro se o e-mail verificado da pessoa está em responsaveis.
+-- Verdadeiro se o e-mail confirmado da pessoa está em responsaveis.
 create function public.eh_responsavel() returns boolean
 language sql stable security definer set search_path = ''
 as $$
-  select coalesce(
-    exists (select 1 from public.responsaveis r where r.email = public.email_da_escola()),
-    false)
+  select exists (select 1 from public.responsaveis r where r.email = public.email_da_escola())
 $$;
 
 revoke all on function public.email_da_escola() from public, anon, authenticated;
