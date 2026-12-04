@@ -2,6 +2,7 @@
 -- Solicitação de tablets — teste das regras de acesso (seção 001)
 -- Como rodar: cole o arquivo inteiro no SQL Editor do Supabase.
 -- Tudo roda dentro de um DO que termina com RAISE EXCEPTION: nada fica gravado.
+-- Pode rodar com pedidos reais no banco: eles são tirados só dentro da transação.
 --   "TESTES OK: <n> verificações"             -> passou
 --   "FALHAS: <k> de <n> verificações" + lista -> falhou
 -- Todos os e-mails são fictícios.
@@ -21,6 +22,11 @@ declare
 begin
   -- ================= preparação =================
   perform set_config('request.jwt.claims', '', true);
+  -- o teste conta linhas: começa de pedidos, histórico e alunos vazios dentro da transação
+  -- (o RAISE final desfaz isto, então os dados reais voltam intactos)
+  delete from public.historico;
+  delete from public.pedidos;
+  update public.turmas set alunos = null;
   insert into auth.users (id, email, aud, role, email_confirmed_at) values
     (u_prof, 't-prof' || d, 'authenticated', 'authenticated', now()),
     (u_resp, 't-resp' || d, 'authenticated', 'authenticated', now());
@@ -43,8 +49,6 @@ begin
   n := n + 1; select string_agg(nome, ',' order by ordem) into v_txt from public.turmas;
   if v_txt is distinct from 'Year 1,Year 2A,Year 2B,Year 3,Year 4,Year 5,Year 6,Year 7,Year 8,Year 9' then
     k := k + 1; falhas := falhas || E'\n- turmas ou ordem incorretas: ' || coalesce(v_txt, 'nulo'); end if;
-  n := n + 1; if exists (select 1 from public.turmas where alunos is not null) then
-    k := k + 1; falhas := falhas || E'\n- turma com número de alunos preenchido'; end if;
 
   n := n + 1; begin
     insert into public.responsaveis (email) values ('T-Maius' || d);
