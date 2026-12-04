@@ -1,0 +1,189 @@
+import {
+  entrar, sair, sessaoAtual, ehResponsavel, listarPedidos, marcarAndamento, checarDeNovo,
+  listarTurmas, listarDispositivos, salvarAlunos,
+} from './supabase.js';
+import { hojeEmSaoPaulo } from './regras.js';
+import { usoPorHorario, rotuloData, hhmm, somarDias, agruparPorData } from './painel-regras.js';
+
+const $ = (id) => document.getElementById(id);
+const ROTULO_CHECAGEM = { disponivel: 'Disponível', parcial: 'Conflito parcial', conflito: 'Conflito' };
+const ANDAMENTOS = ['pendente', 'entregue', 'para_amanha', 'para_depois'];
+const ROTULO_ANDAMENTO = { pendente: 'Pendente', entregue: 'Entregue', para_amanha: 'Para amanhã', para_depois: 'Para depois', cancelado: 'Cancelado' };
+let dispositivos = [];
+
+function el(tag, classe, texto) {
+  const e = document.createElement(tag);
+  if (classe) e.className = classe;
+  if (texto !== undefined) e.textContent = texto;
+  return e;
+}
+
+function mostrar(mensagem, tipo) {
+  const area = $('mensagens');
+  if (!mensagem) { area.replaceChildren(); return; }
+  area.replaceChildren(el('p', tipo, mensagem));
+}
+
+function telas(qual) {
+  for (const t of ['carregando', 'tela-entrada', 'tela-negado', 'tela-painel']) $(t).hidden = t !== qual;
+}
+
+function nomeDispositivo(codigo) {
+  return dispositivos.find((d) => d.codigo === codigo)?.nome ?? codigo;
+}
+
+function filtroAndamento() {
+  const v = $('f-andamento').value;
+  if (v === 'ativos') return [...ANDAMENTOS];
+  if (v === 'todos') return undefined;
+  return v;
+}
+
+async function acao(fazer, sucesso) {
+  try {
+    const resultado = await fazer();
+    mostrar(typeof sucesso === 'function' ? sucesso(resultado) : sucesso, 'ok');
+  } catch (e) {
+    mostrar(e.message, 'erro');
+  }
+  await carregarLista();
+}
+
+function botao(texto, aoClicar) {
+  const b = el('button', 'botao', texto);
+  b.type = 'button';
+  b.addEventListener('click', aoClicar);
+  return b;
+}
+
+function cartaoPedido(p) {
+  const c = el('article', `pedido${p.andamento === 'cancelado' ? ' cancelado' : ''}`);
+  c.append(el('p', 'titulo', `${hhmm(p.inicio)}–${hhmm(p.fim)} · ${p.turma} · ${p.professor}`));
+  c.append(el('p', 'detalhe', `${nomeDispositivo(p.dispositivo)} · reservados ${p.quantidade_reservada}/${p.quantidade} · ${ROTULO_ANDAMENTO[p.andamento] ?? p.andamento}`));
+
+  const linha = el('p', 'detalhe');
+  linha.append(el('span', `selo ${p.checagem}`, ROTULO_CHECAGEM[p.checagem] ?? p.checagem));
+  if (p.motivo) linha.append(` ${p.motivo}`);
+  if (p.aviso_enviado === false) {
+    const aviso = el('span', 'sem-aviso', '✉!');
+    aviso.title = 'Aviso por e-mail não enviado';
+    aviso.setAttribute('role', 'img');
+    aviso.setAttribute('aria-label', 'Aviso por e-mail não enviado');
+    linha.append(aviso);
+  }
+  c.append(linha);
+  if (p.observacao) c.append(el('p', 'detalhe', `Obs.: ${p.observacao}`));
+
+  const acoes = el('div', 'acoes');
+  const marcar = (valor, msg) => () => acao(() => marcarAndamento(p.id, valor), msg);
+  acoes.append(botao('Entregue', marcar('entregue', 'Marcado como entregue.')));
+  acoes.append(botao('Para amanhã', marcar('para_amanha', 'Marcado para amanhã.')));
+  acoes.append(botao('Para depois', marcar('para_depois', 'Marcado para depois.')));
+  acoes.append(botao('Cancelar', () => {
+    if (!window.confirm('Cancelar este pedido?')) return;
+    acao(() => marcarAndamento(p.id, 'cancelado'), 'Pedido cancelado.');
+  }));
+  if (p.checagem === 'parcial' || p.checagem === 'conflito') {
+    acoes.append(botao('Checar de novo', () => acao(() => checarDeNovo(p.id),
+      (r) => `Checagem refeita: ${ROTULO_CHECAGEM[r?.checagem] ?? 'concluída'}.`)));
+  }
+  c.append(acoes);
+  return c;
+}
+
+function textoUso(f) {
+  const partes = dispositivos.map((d) => `${d.codigo === 'ipad' ? 'iPads' : d.nome}: ${f.uso[d.codigo] ?? 0}/${d.total}`);
+  return `${f.inicio}–${f.fim} em uso — ${partes.join(' · ')}`;
+}
+
+async function carregarLista() {
+  const lista = $('lista');
+  let pedidos;
+  try {
+    pedidos = await listarPedidos({ de: $('f-de').value, ate: $('f-ate').value, andamento: filtroAndamento() });
+  } catch (e) {
+    mostrar(e.message, 'erro');
+    return;
+  }
+  if (pedidos.length === 0) {
+    lista.replaceChildren(el('p', 'apoio', 'Nenhum pedido neste filtro.'));
+    return;
+  }
+  const usos = usoPorHorario(pedidos, dispositivos);
+  const blocos = [];
+  for (const [data, doDia] of agruparPorData(pedidos)) {
+    blocos.push(el('h2', 'dia', rotuloData(data)));
+    for (const f of usos.filter((u) => u.data === data)) blocos.push(el('p', 'uso', textoUso(f)));
+    for (const p of doDia) blocos.push(cartaoPedido(p));
+  }
+  lista.replaceChildren(...blocos);
+}
+
+async function carregarTurmas() {
+  const turmas = await listarTurmas();
+  $('lista-turmas').replaceChildren(...turmas.map((t) => {
+    const linha = el('div', 'turma-linha');
+    const id = `alunos-${t.ordem}`;
+    const rotulo = el('span', '', t.nome);
+    const campo = document.createElement('input');
+    campo.type = 'number'; campo.min = '1'; campo.max = '60'; campo.step = '1'; campo.id = id;
+    campo.inputMode = 'numeric';
+    campo.setAttribute('aria-label', `Alunos da turma ${t.nome}`);
+    campo.value = t.alunos ?? '';
+    const salvar = botao('Salvar', async () => {
+      const bruto = campo.value.trim();
+      const n = bruto === '' ? null : Number(bruto);
+      if (n !== null && (!Number.isInteger(n) || n < 1 || n > 60)) {
+        mostrar('Informe de 1 a 60 alunos, ou deixe em branco.', 'erro');
+        return;
+      }
+      try {
+        await salvarAlunos(t.nome, n);
+        mostrar(`Turma ${t.nome} salva.`, 'ok');
+      } catch (e) {
+        mostrar(e.message, 'erro');
+      }
+    });
+    linha.append(rotulo, campo, salvar);
+    return linha;
+  }));
+}
+
+function aba(qual) {
+  const pedidos = qual === 'pedidos';
+  $('painel-pedidos').hidden = !pedidos;
+  $('painel-turmas').hidden = pedidos;
+  $('aba-pedidos').classList.toggle('ativa', pedidos);
+  $('aba-turmas').classList.toggle('ativa', !pedidos);
+  $('aba-pedidos').setAttribute('aria-selected', String(pedidos));
+  $('aba-turmas').setAttribute('aria-selected', String(!pedidos));
+  mostrar('');
+}
+
+async function iniciar() {
+  $('botao-entrar').addEventListener('click', () => entrar().catch((e) => mostrar(e.message, 'erro')));
+  for (const id of ['botao-sair', 'sair-negado']) {
+    $(id).addEventListener('click', async () => { await sair(); window.location.reload(); });
+  }
+  $('aba-pedidos').addEventListener('click', () => aba('pedidos'));
+  $('aba-turmas').addEventListener('click', () => { aba('turmas'); carregarTurmas().catch((e) => mostrar(e.message, 'erro')); });
+  for (const id of ['f-de', 'f-ate', 'f-andamento']) $(id).addEventListener('change', carregarLista);
+
+  try {
+    const sessao = await sessaoAtual();
+    if (!sessao) { telas('tela-entrada'); return; }
+    if (!(await ehResponsavel())) { telas('tela-negado'); return; }
+    $('email-logado').textContent = sessao.user.email;
+    dispositivos = await listarDispositivos();
+    const hoje = hojeEmSaoPaulo();
+    $('f-de').value = hoje;
+    $('f-ate').value = somarDias(hoje, 14);
+    telas('tela-painel');
+    await carregarLista();
+  } catch (e) {
+    telas('tela-entrada');
+    mostrar(e.message, 'erro');
+  }
+}
+
+iniciar();

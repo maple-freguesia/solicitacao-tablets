@@ -52,3 +52,46 @@ export async function listarDispositivos() {
   if (error) throw error;
   return data;
 }
+
+const SEM_ACESSO = 'Acesso só do responsável.';
+
+function erroDoBanco(error) {
+  if (error.code === '42501') return new Error(SEM_ACESSO);
+  if (error.code === '22023' && error.message) return new Error(error.message);
+  return new Error('Não foi possível concluir agora. Tente de novo em alguns minutos.');
+}
+
+export async function ehResponsavel() {
+  const { data, error } = await sb.rpc('eh_responsavel');
+  if (error) throw erroDoBanco(error);
+  return data === true;
+}
+
+// andamento: lista de valores aceitos (omitida = todos).
+export async function listarPedidos({ de, ate, andamento }) {
+  let q = sb.from('pedidos').select('*').gte('data', de).lte('data', ate)
+    .order('data').order('inicio').order('criado_em');
+  if (Array.isArray(andamento)) q = q.in('andamento', andamento);
+  else if (andamento) q = q.eq('andamento', andamento);
+  const { data, error } = await q;
+  if (error) throw erroDoBanco(error);
+  return data;
+}
+
+export async function marcarAndamento(id, andamento) {
+  const { error } = await sb.rpc('marcar_andamento', { p_id: id, p_andamento: andamento });
+  if (error) throw erroDoBanco(error);
+}
+
+export async function checarDeNovo(id) {
+  const { data, error } = await sb.rpc('checar_de_novo', { p_id: id });
+  if (error) throw erroDoBanco(error);
+  return data;
+}
+
+// alunos = null limpa o teto. RLS que recusa devolve 0 linhas, sem erro.
+export async function salvarAlunos(nome, alunos) {
+  const { data, error } = await sb.from('turmas').update({ alunos }).eq('nome', nome).select('nome');
+  if (error) throw erroDoBanco(error);
+  if (!data || data.length === 0) throw new Error(SEM_ACESSO);
+}

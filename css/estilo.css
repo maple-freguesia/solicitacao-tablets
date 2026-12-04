@@ -67,3 +67,29 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, .botao:focus-
 .mensagens .ok { background: var(--ok-fundo); color: var(--ok-texto); }
 
 .informativos h2 { margin: 16px 0 8px; font-size: 16px; }
+
+/* Painel do responsável */
+.cartao.largo { max-width: 860px; }
+.erro-bloco { display: block; padding: 10px 12px; border-radius: 6px; font-weight: 700; background: var(--alerta-fundo); color: var(--vermelho-escuro); }
+.abas { display: flex; gap: 8px; margin-bottom: 16px; }
+.aba { flex: 1; min-height: 44px; font: inherit; font-weight: 700; background: var(--papel); border: 1px solid #CFCACA; border-radius: 6px; cursor: pointer; }
+.aba.ativa { color: #FFF; background: var(--vermelho-escuro); border-color: var(--vermelho-escuro); }
+.filtros { display: flex; flex-wrap: wrap; gap: 12px; }
+.filtros .campo { flex: 1 1 150px; }
+.dia { margin: 20px 0 8px; font-size: 17px; text-transform: capitalize; }
+.uso { margin: 0 0 8px; padding: 6px 10px; background: #F1EFEF; border-radius: 6px; font-size: 14px; overflow-wrap: anywhere; }
+.pedido { margin-bottom: 10px; padding: 12px; border: 1px solid var(--linha); border-radius: 8px; overflow-wrap: anywhere; }
+.pedido.cancelado { opacity: .6; }
+.pedido .titulo { margin: 0 0 4px; font-weight: 700; }
+.pedido .detalhe { margin: 0 0 4px; font-size: 15px; }
+.selo { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 13px; font-weight: 700; }
+.selo.disponivel { background: var(--ok-fundo); color: var(--ok-texto); }
+.selo.parcial { background: #FFF1C9; color: #7A5200; }
+.selo.conflito { background: var(--alerta-fundo); color: var(--vermelho-escuro); }
+.sem-aviso { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 4px; background: #FFF1C9; color: #7A5200; font-weight: 700; cursor: help; }
+.acoes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.acoes .botao { width: auto; flex: 1 1 120px; margin-top: 0; min-height: 44px; }
+.turma-linha { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+.turma-linha span { flex: 1 1 120px; font-weight: 700; }
+.turma-linha input { width: 100px; min-height: 44px; padding: 8px 10px; font: inherit; border: 1px solid #CFCACA; border-radius: 6px; }
+.turma-linha .botao { width: auto; margin-top: 0; }

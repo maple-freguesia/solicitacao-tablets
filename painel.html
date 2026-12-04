@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Painel do responsável — iPads e Tablets — Maple Bear Freguesia</title>
+  <meta name="theme-color" content="#A81013">
+  <meta name="robots" content="noindex">
+  <link rel="stylesheet" href="css/estilo.css">
+</head>
+<body>
+  <main class="cartao largo">
+    <img class="logo" src="img/maple-bear-tres-brasoes.png" alt="Maple Bear Freguesia" height="48">
+    <h1>Painel do responsável — iPads e Tablets</h1>
+
+    <p id="carregando" class="carregando">Carregando…</p>
+
+    <section id="tela-entrada" hidden>
+      <p class="apoio">Entre com seu e-mail da escola.</p>
+      <button id="botao-entrar" type="button" class="botao principal">Entrar com Google</button>
+    </section>
+
+    <section id="tela-negado" hidden>
+      <p class="mensagens"><span class="erro-bloco">Acesso só do responsável.</span></p>
+      <p class="apoio"><a href="index.html">Voltar ao formulário</a>
+        <button id="sair-negado" type="button" class="link">Sair</button></p>
+    </section>
+
+    <section id="tela-painel" hidden>
+      <p class="apoio"><a href="index.html">Voltar ao formulário</a> ·
+        <span id="email-logado"></span>
+        <button id="botao-sair" type="button" class="link">Sair</button></p>
+
+      <div class="abas" role="tablist">
+        <button id="aba-pedidos" type="button" role="tab" aria-selected="true" class="aba ativa">Pedidos</button>
+        <button id="aba-turmas" type="button" role="tab" aria-selected="false" class="aba">Turmas</button>
+      </div>
+
+      <section id="painel-pedidos">
+        <div class="filtros">
+          <div class="campo"><label for="f-de">De</label><input id="f-de" type="date"></div>
+          <div class="campo"><label for="f-ate">Até</label><input id="f-ate" type="date"></div>
+          <div class="campo"><label for="f-andamento">Andamento</label>
+            <select id="f-andamento">
+              <option value="ativos" selected>Todos, menos cancelados</option>
+              <option value="todos">Todos</option>
+              <option value="pendente">Pendente</option>
+              <option value="entregue">Entregue</option>
+              <option value="para_amanha">Para amanhã</option>
+              <option value="para_depois">Para depois</option>
+              <option value="cancelado">Cancelado</option>
+            </select></div>
+        </div>
+        <div id="lista"></div>
+      </section>
+
+      <section id="painel-turmas" hidden>
+        <p class="apoio">Número de alunos por turma. Deixe em branco para não limitar.</p>
+        <div id="lista-turmas"></div>
+      </section>
+    </section>
+
+    <div id="mensagens" class="mensagens" aria-live="polite"></div>
+  </main>
+
+  <noscript><p class="carregando">Esta página precisa de JavaScript ativado.</p></noscript>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.min.js"></script>
+  <script type="module" src="js/painel.js"></script>
+</body>
+</html>
