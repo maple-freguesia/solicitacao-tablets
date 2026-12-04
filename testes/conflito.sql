@@ -19,6 +19,8 @@ declare
 begin
   -- ================= preparação =================
   perform set_config('request.jwt.claims', '', true);
+  -- os casos foram calculados com 40 iPads; o RAISE final desfaz esta troca
+  update public.dispositivos set total = 40 where codigo = 'ipad';
   insert into auth.users (id, email, aud, role, email_confirmed_at) values
     (u_prof, 't-prof' || d, 'authenticated', 'authenticated', now()),
     (u_fora, 't-fora@example.com', 'authenticated', 'authenticated', now());

@@ -65,7 +65,7 @@ create index historico_pedido_idx on public.historico (pedido_id);
 -- ---------- dados iniciais ----------
 
 insert into public.dispositivos (codigo, nome, total) values
-  ('ipad', 'iPad', 40),
+  ('ipad', 'iPad', 37),
   ('samsung', 'Tablet Samsung', 3);
 
 insert into public.turmas (nome, ordem) values

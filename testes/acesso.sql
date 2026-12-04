@@ -35,9 +35,11 @@ begin
 
   -- ================= dados iniciais e regras gravadas =================
   n := n + 1; select total into v from public.dispositivos where codigo = 'ipad';
-  if v is distinct from 40 then k := k + 1; falhas := falhas || E'\n- estoque de iPad diferente de 40'; end if;
+  if v is distinct from 37 then k := k + 1; falhas := falhas || E'\n- estoque de iPad diferente de 37'; end if;
   n := n + 1; select total into v from public.dispositivos where codigo = 'samsung';
   if v is distinct from 3 then k := k + 1; falhas := falhas || E'\n- estoque de Samsung diferente de 3'; end if;
+  -- os cenários abaixo foram calculados com 40 iPads; o RAISE final desfaz esta troca
+  update public.dispositivos set total = 40 where codigo = 'ipad';
   n := n + 1; select string_agg(nome, ',' order by ordem) into v_txt from public.turmas;
   if v_txt is distinct from 'Year 1,Year 2A,Year 2B,Year 3,Year 4,Year 5,Year 6,Year 7,Year 8,Year 9' then
     k := k + 1; falhas := falhas || E'\n- turmas ou ordem incorretas: ' || coalesce(v_txt, 'nulo'); end if;
