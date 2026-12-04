@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Agendamento de iPads e Tablets — Maple Bear Freguesia</title>
+  <meta name="theme-color" content="#A81013">
+  <meta name="robots" content="noindex">
+  <link rel="stylesheet" href="css/estilo.css">
+</head>
+<body>
+  <main class="cartao">
+    <img class="logo" src="img/maple-bear-tres-brasoes.png" alt="Maple Bear Freguesia" height="48">
+    <h1>Agendamento de iPads e Tablets — Unidade Bananal</h1>
+
+    <p id="carregando" class="carregando">Carregando…</p>
+
+    <section id="tela-entrada" hidden>
+      <p class="apoio">Entre com seu e-mail da escola para pedir os aparelhos.</p>
+      <button id="botao-entrar" type="button" class="botao principal">Entrar com Google</button>
+    </section>
+
+    <form id="formulario" hidden novalidate>
+      <p class="apoio">Conectado como <strong id="email-logado"></strong>
+        <button id="botao-sair" type="button" class="link">Sair</button></p>
+
+      <div class="campo">
+        <label for="professor">Professor/a</label>
+        <input id="professor" name="professor" type="text" autocomplete="name" maxlength="120" required>
+      </div>
+      <div class="campo">
+        <label for="turma">Turma</label>
+        <select id="turma" name="turma" required><option value="">Escolha…</option></select>
+      </div>
+      <div class="campo">
+        <label for="dispositivo">Dispositivo</label>
+        <select id="dispositivo" name="dispositivo" required><option value="">Escolha…</option></select>
+      </div>
+      <div class="campo">
+        <label for="quantidade">Quantidade</label>
+        <input id="quantidade" name="quantidade" type="number" min="1" max="40" step="1" inputmode="numeric" required>
+      </div>
+      <div class="campo">
+        <label for="data">Data</label>
+        <input id="data" name="data" type="date" required>
+      </div>
+      <div class="linha">
+        <div class="campo">
+          <label for="inicio">Início</label>
+          <input id="inicio" name="inicio" type="time" step="300" required>
+        </div>
+        <div class="campo">
+          <label for="fim">Fim</label>
+          <input id="fim" name="fim" type="time" step="300" required>
+        </div>
+      </div>
+      <div class="campo">
+        <label for="observacao">Observação (opcional)</label>
+        <textarea id="observacao" name="observacao" rows="3" maxlength="500"></textarea>
+      </div>
+
+      <p class="nota">Os aparelhos são entregues e devolvidos pelo TI.</p>
+      <p class="nota">O pedido só é confirmado depois que o TI responder.</p>
+
+      <button id="botao-enviar" type="submit" class="botao principal">Enviar pedido</button>
+    </form>
+
+    <div id="mensagens" class="mensagens" aria-live="polite"></div>
+  </main>
+
+  <noscript><p class="carregando">Esta página precisa de JavaScript ativado.</p></noscript>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.min.js"></script>
+  <script type="module" src="js/formulario.js"></script>
+</body>
+</html>
