@@ -50,8 +50,15 @@ export function usoPorHorario(pedidos, dispositivos) {
     x.data.localeCompare(y.data) || x.inicio.localeCompare(y.inicio) || x.fim.localeCompare(y.fim));
 }
 
-// Datas do filtro: campo vazio (ou inválido) volta para o padrão (hoje e hoje + 14 dias).
+// Datas do filtro: campo vazio (ou inválido) volta para o padrão (hoje e hoje + 14 dias),
+// ajustado para nunca ficar invertido em relação ao campo preenchido.
 export function datasDoFiltro(de, ate, hoje) {
   const valida = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
-  return { de: valida(de) ? de : hoje, ate: valida(ate) ? ate : somarDias(hoje, 14) };
+  if (valida(de) && valida(ate)) return { de, ate };
+  if (valida(de)) {
+    const padrao = somarDias(hoje, 14);
+    return { de, ate: padrao >= de ? padrao : somarDias(de, 14) };
+  }
+  if (valida(ate)) return { de: hoje <= ate ? hoje : ate, ate };
+  return { de: hoje, ate: somarDias(hoje, 14) };
 }

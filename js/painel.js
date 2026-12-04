@@ -115,29 +115,28 @@ function textoUso(f) {
 
 async function carregarLista() {
   const lista = $('lista');
-  let pedidos;
   try {
     const datas = datasDoFiltro($('f-de').value, $('f-ate').value, hojeEmSaoPaulo());
     $('f-de').value = datas.de;
     $('f-ate').value = datas.ate;
-    pedidos = await listarPedidos({ de: datas.de, ate: datas.ate, andamento: filtroAndamento() });
+    const pedidos = await listarPedidos({ de: datas.de, ate: datas.ate, andamento: filtroAndamento() });
+    if (pedidos.length === 0) {
+      lista.replaceChildren(el('p', 'apoio', 'Nenhum pedido neste filtro.'));
+      return true;
+    }
+    const usos = usoPorHorario(pedidos, dispositivos);
+    const blocos = [];
+    for (const [data, doDia] of agruparPorData(pedidos)) {
+      blocos.push(el('h2', 'dia', rotuloData(data)));
+      for (const f of usos.filter((u) => u.data === data)) blocos.push(el('p', 'uso', textoUso(f)));
+      for (const p of doDia) blocos.push(cartaoPedido(p));
+    }
+    lista.replaceChildren(...blocos);
+    return true;
   } catch (e) {
     mostrarErroComRetentar(e.message);
     return false;
   }
-  if (pedidos.length === 0) {
-    lista.replaceChildren(el('p', 'apoio', 'Nenhum pedido neste filtro.'));
-    return true;
-  }
-  const usos = usoPorHorario(pedidos, dispositivos);
-  const blocos = [];
-  for (const [data, doDia] of agruparPorData(pedidos)) {
-    blocos.push(el('h2', 'dia', rotuloData(data)));
-    for (const f of usos.filter((u) => u.data === data)) blocos.push(el('p', 'uso', textoUso(f)));
-    for (const p of doDia) blocos.push(cartaoPedido(p));
-  }
-  lista.replaceChildren(...blocos);
-  return true;
 }
 
 // Carrega dispositivos (se faltarem) e a lista; erros ficam no painel, com "Tentar de novo".
