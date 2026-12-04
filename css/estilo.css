@@ -88,6 +88,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, .botao:focus-
 .selo.conflito { background: var(--alerta-fundo); color: var(--vermelho-escuro); }
 .sem-aviso { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 4px; background: #FFF1C9; color: #7A5200; font-weight: 700; cursor: help; }
 .acoes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.historico { margin: 8px 0 0; padding-left: 18px; font-size: 14px; overflow-wrap: anywhere; }
 .acoes .botao { width: auto; flex: 1 1 120px; margin-top: 0; min-height: 44px; }
 .turma-linha { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
 .turma-linha span { flex: 1 1 120px; font-weight: 700; }

@@ -62,3 +62,10 @@ test('datasDoFiltro: "de" vazio e "até" no passado não inverte', () =>
   assert.deepEqual(datasDoFiltro('', '2026-11-01', '2026-12-04'), { de: '2026-11-01', ate: '2026-11-01' }));
 test('datasDoFiltro: "até" vazio e "de" no futuro não inverte', () =>
   assert.deepEqual(datasDoFiltro('2026-12-30', '', '2026-12-04'), { de: '2026-12-30', ate: '2027-01-13' }));
+
+import { dataHoraBR } from '../js/painel-regras.js';
+
+test('dataHoraBR usa o horário de São Paulo', () => {
+  assert.equal(dataHoraBR('2026-11-12T13:05:00+00:00'), '12/11/2026 10:05');
+  assert.equal(dataHoraBR('lixo'), '');
+});

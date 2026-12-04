@@ -78,6 +78,14 @@ export async function listarPedidos({ de, ate, andamento }) {
   return data;
 }
 
+// Mudanças de andamento de um pedido, da mais antiga para a mais nova.
+export async function listarHistorico(pedidoId) {
+  const { data, error } = await sb.from('historico').select('em, por, de, para')
+    .eq('pedido_id', pedidoId).order('em');
+  if (error) throw erroDoBanco(error);
+  return data;
+}
+
 export async function marcarAndamento(id, andamento) {
   const { error } = await sb.rpc('marcar_andamento', { p_id: id, p_andamento: andamento });
   if (error) throw erroDoBanco(error);

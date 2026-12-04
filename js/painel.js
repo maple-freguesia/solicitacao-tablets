@@ -1,9 +1,9 @@
 import {
   entrar, sair, sessaoAtual, ehResponsavel, listarPedidos, marcarAndamento, checarDeNovo,
-  listarTurmas, listarDispositivos, salvarAlunos,
+  listarTurmas, listarDispositivos, salvarAlunos, listarHistorico,
 } from './supabase.js';
 import { hojeEmSaoPaulo } from './regras.js';
-import { usoPorHorario, rotuloData, hhmm, somarDias, agruparPorData, datasDoFiltro } from './painel-regras.js';
+import { usoPorHorario, rotuloData, hhmm, somarDias, agruparPorData, datasDoFiltro, dataHoraBR } from './painel-regras.js';
 
 const $ = (id) => document.getElementById(id);
 const ROTULO_CHECAGEM = { disponivel: 'Disponível', parcial: 'Conflito parcial', conflito: 'Conflito' };
@@ -104,7 +104,29 @@ function cartaoPedido(p) {
     acoes.append(botao('Checar de novo', () => acao(() => checarDeNovo(p.id),
       (r) => `Checagem refeita: ${ROTULO_CHECAGEM[r?.checagem] ?? 'concluída'}.`, acoes)));
   }
-  c.append(acoes);
+  const historico = el('ul', 'historico');
+  historico.hidden = true;
+  const botaoHistorico = botao('Histórico', async () => {
+    if (!historico.hidden) { historico.hidden = true; botaoHistorico.setAttribute('aria-expanded', 'false'); return; }
+    botaoHistorico.disabled = true;
+    try {
+      const linhas = await listarHistorico(p.id);
+      const itens = linhas.map((h) => {
+        const de = h.de ? (ROTULO_ANDAMENTO[h.de] ?? h.de) : 'início';
+        return el('li', '', `${dataHoraBR(h.em)} · ${h.por} · ${de} → ${ROTULO_ANDAMENTO[h.para] ?? h.para}`);
+      });
+      historico.replaceChildren(...(itens.length ? itens : [el('li', '', 'Sem mudanças registradas.')]));
+      historico.hidden = false;
+      botaoHistorico.setAttribute('aria-expanded', 'true');
+    } catch (e) {
+      mostrar(e.message, 'erro');
+    } finally {
+      botaoHistorico.disabled = false;
+    }
+  });
+  botaoHistorico.setAttribute('aria-expanded', 'false');
+  acoes.append(botaoHistorico);
+  c.append(acoes, historico);
   return c;
 }
 

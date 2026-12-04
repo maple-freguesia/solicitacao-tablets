@@ -62,3 +62,13 @@ export function datasDoFiltro(de, ate, hoje) {
   if (valida(ate)) return { de: hoje <= ate ? hoje : ate, ate };
   return { de: hoje, ate: somarDias(hoje, 14) };
 }
+
+// "2026-11-12T13:05:00+00:00" -> "12/11/2026 10:05" (horário de São Paulo).
+export function dataHoraBR(iso) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return new Intl.DateTimeFormat('pt-BR', {
+    timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric',
+    hour: '2-digit', minute: '2-digit', hour12: false,
+  }).format(d).replace(',', '');
+}
