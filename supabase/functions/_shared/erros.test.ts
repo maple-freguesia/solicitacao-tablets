@@ -11,7 +11,7 @@ test("42501 e 22023 repassam a mensagem do banco", () => {
 
 test("23514 por constraint, na mensagem ou nos detalhes", () => {
   const casos: [string, string][] = [
-    ["pedidos_fim_check", "O horário final precisa ser depois do inicial."],
+    ["pedidos_check1", "O horário final precisa ser depois do inicial."],
     ["pedidos_quantidade_check", "Informe uma quantidade de 1 a 40."],
     ["pedidos_observacao_check", "A observação pode ter até 500 caracteres."],
     ["pedidos_professor_check", "Informe o nome do professor/a."],
@@ -44,4 +44,10 @@ test("formatoValido", () => {
   assert.equal(formatoValido({ ...ok, data: "01/12/2026" }), false);
   assert.equal(formatoValido({ ...ok, inicio: "8:30" }), false);
   assert.equal(formatoValido({ ...ok, fim: "25:00" }), false);
+});
+
+test("regra de horário real do Postgres e regra da reserva", () => {
+  assert.deepEqual(erroParaProfessor("23514", viola("pedidos_check1")), { status: 400, erro: "O horário final precisa ser depois do inicial." });
+  assert.deepEqual(erroParaProfessor("23514", viola("pedidos_check")), { status: 400, erro: "Confira os dados do pedido." });
+  assert.deepEqual(erroParaProfessor("23514", viola("pedidos_check10")), { status: 400, erro: "Confira os dados do pedido." });
 });

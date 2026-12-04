@@ -2,13 +2,15 @@
 
 export type ErroProfessor = { status: number; erro: string };
 
+// Nomes de regras gerados pelo Postgres a partir de banco-de-dados.sql (conferidos no banco em 04/12/2026).
+// "pedidos_check1" é fim > inicio; "pedidos_check" é da reserva (feita pela função) e fica no texto genérico.
 const CONFIRA = "Confira os dados do pedido.";
 
 export function erroParaProfessor(code: string, message: string, details?: string): ErroProfessor {
   const texto = `${message ?? ""} ${details ?? ""}`;
   if (code === "42501" || code === "22023") return { status: code === "42501" ? 403 : 400, erro: message };
   if (code === "23514") {
-    if (texto.includes("pedidos_fim_check") || texto.includes("pedidos_inicio_check")) {
+    if (texto.includes('"pedidos_check1"')) {
       return { status: 400, erro: "O horário final precisa ser depois do inicial." };
     }
     if (texto.includes("pedidos_quantidade_check")) return { status: 400, erro: "Informe uma quantidade de 1 a 40." };
