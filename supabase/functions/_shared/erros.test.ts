@@ -18,7 +18,7 @@ test("23514 por constraint, na mensagem ou nos detalhes", () => {
   ];
   for (const [c, erro] of casos) {
     assert.deepEqual(erroParaProfessor("23514", viola(c)), { status: 400, erro });
-    assert.deepEqual(erroParaProfessor("23514", "falha", `Failing row; ${c}`), { status: 400, erro });
+    assert.deepEqual(erroParaProfessor("23514", "falha", `Failing row violates "${c}"`), { status: 400, erro });
   }
   assert.deepEqual(erroParaProfessor("23514", viola("outra_check")), { status: 400, erro: "Confira os dados do pedido." });
 });
