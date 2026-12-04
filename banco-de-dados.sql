@@ -245,35 +245,10 @@ grant execute on function public.criar_pedido(text, text, text, int, date, time,
 -- marcar_aviso: só service_role (chamada pela função de e-mail no servidor).
 -- =====================================================================
 
--- Muda o andamento do pedido e registra no histórico (quem = e-mail da conta, nunca parâmetro).
-create function public.marcar_andamento(p_id uuid, p_andamento text) returns void
-language plpgsql volatile security definer set search_path = ''
-as $$
-declare
-  v_de text;
-begin
-  if not public.eh_responsavel() then
-    raise exception 'Acesso só do responsável.' using errcode = '42501';
-  end if;
-  if p_andamento is null
-     or p_andamento not in ('pendente', 'entregue', 'para_amanha', 'para_depois', 'cancelado') then
-    raise exception 'Andamento inválido.' using errcode = '22023';
-  end if;
-
-  select p.andamento into v_de from public.pedidos p where p.id = p_id for update;
-  if not found then
-    raise exception 'Pedido não encontrado.' using errcode = '22023';
-  end if;
-
-  update public.pedidos set andamento = p_andamento where id = p_id;
-  insert into public.historico (pedido_id, por, de, para)
-  values (p_id, public.email_da_escola(), v_de, p_andamento);
-end
-$$;
-
--- Refaz a checagem do pedido com o estoque de agora, sem contar o próprio pedido.
--- Mesma trava e mesma conta de criar_pedido; as regras vêm de resultado_checagem.
-create function public.checar_de_novo(p_id uuid) returns public.pedidos
+-- Interna (sem grant para a API): refaz a checagem de um pedido não cancelado com o estoque
+-- de agora, sem contar o próprio pedido. Mesma trava e mesma conta de criar_pedido; as
+-- regras vêm de resultado_checagem. Usada por checar_de_novo e pela reativação.
+create function public.recalcular_reserva(p_id uuid) returns public.pedidos
 language plpgsql volatile security definer set search_path = ''
 as $$
 declare
@@ -282,10 +257,6 @@ declare
   v_livre int;
   v_res record;
 begin
-  if not public.eh_responsavel() then
-    raise exception 'Acesso só do responsável.' using errcode = '42501';
-  end if;
-
   select * into v_ped from public.pedidos where id = p_id;
   if not found then
     raise exception 'Pedido não encontrado.' using errcode = '22023';
@@ -313,6 +284,62 @@ begin
 end
 $$;
 
+-- Muda o andamento do pedido e registra no histórico (quem = e-mail da conta, nunca parâmetro).
+-- Sair de 'cancelado' devolve o pedido à fila: a reserva é recalculada (o estoque pode ter
+-- sido dado a outros enquanto estava cancelado), com a mesma trava de criar_pedido.
+create function public.marcar_andamento(p_id uuid, p_andamento text) returns void
+language plpgsql volatile security definer set search_path = ''
+as $$
+declare
+  v_de text;
+  v_disp text;
+  v_data date;
+  v_reativa boolean;
+begin
+  if not public.eh_responsavel() then
+    raise exception 'Acesso só do responsável.' using errcode = '42501';
+  end if;
+  if p_andamento is null
+     or p_andamento not in ('pendente', 'entregue', 'para_amanha', 'para_depois', 'cancelado') then
+    raise exception 'Andamento inválido.' using errcode = '22023';
+  end if;
+
+  select p.andamento, p.dispositivo, p.data into v_de, v_disp, v_data
+  from public.pedidos p where p.id = p_id;
+  if not found then
+    raise exception 'Pedido não encontrado.' using errcode = '22023';
+  end if;
+
+  -- trava antes do bloqueio da linha (mesma ordem de checar_de_novo, sem risco de deadlock)
+  if v_de = 'cancelado' and p_andamento <> 'cancelado' then
+    perform pg_advisory_xact_lock(hashtext(v_disp || v_data::text));
+  end if;
+
+  select p.andamento into v_de from public.pedidos p where p.id = p_id for update;
+  v_reativa := v_de = 'cancelado' and p_andamento <> 'cancelado';
+
+  update public.pedidos set andamento = p_andamento where id = p_id;
+  insert into public.historico (pedido_id, por, de, para)
+  values (p_id, public.email_da_escola(), v_de, p_andamento);
+
+  if v_reativa then
+    perform public.recalcular_reserva(p_id);
+  end if;
+end
+$$;
+
+-- Refaz a checagem do pedido com o estoque de agora, sem contar o próprio pedido.
+create function public.checar_de_novo(p_id uuid) returns public.pedidos
+language plpgsql volatile security definer set search_path = ''
+as $$
+begin
+  if not public.eh_responsavel() then
+    raise exception 'Acesso só do responsável.' using errcode = '42501';
+  end if;
+  return public.recalcular_reserva(p_id);
+end
+$$;
+
 -- Marca que o e-mail de aviso foi enviado (chamada só pelo servidor).
 create function public.marcar_aviso(p_id uuid) returns void
 language plpgsql volatile security definer set search_path = ''
@@ -325,6 +352,7 @@ begin
 end
 $$;
 
+revoke all on function public.recalcular_reserva(uuid) from public, anon, authenticated;
 revoke all on function public.marcar_andamento(uuid, text) from public, anon, authenticated;
 revoke all on function public.checar_de_novo(uuid) from public, anon, authenticated;
 revoke all on function public.marcar_aviso(uuid) from public, anon, authenticated;

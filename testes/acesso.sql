@@ -16,7 +16,7 @@ declare
   u_prof uuid := gen_random_uuid();
   u_resp uuid := gen_random_uuid();
   v int; v_txt text; v_ped uuid; u_caso uuid;
-  v_a uuid; v_b uuid; v_c uuid; v_chk text;
+  v_a uuid; v_b uuid; v_c uuid; v_d uuid; v_chk text;
   caso record;
 begin
   -- ================= preparação =================
@@ -245,6 +245,43 @@ begin
   exception when others then v_txt := sqlstate || ' ' || sqlerrm; end;
   reset role;
   if v_txt is distinct from '22023 Pedido cancelado.' then k := k + 1; falhas := falhas || E'\n- checar_de_novo em cancelado: ' || v_txt; end if;
+
+  -- reativar o pedido cancelado A (30): B já ficou com os 40, então A volta sem estoque
+  set local role authenticated;
+  perform public.marcar_andamento(v_a, 'pendente');
+  reset role;
+  n := n + 1; select checagem || '/' || quantidade_reservada || '/' || andamento into v_txt
+    from public.pedidos where id = v_a;
+  if v_txt <> 'conflito/0/pendente' then k := k + 1; falhas := falhas || E'
+- reativação de A: ' || v_txt; end if;
+  n := n + 1; select coalesce(sum(quantidade_reservada), 0) into v from public.pedidos
+    where dispositivo = 'ipad' and data = current_date + 2 and andamento <> 'cancelado';
+  if v > 40 then k := k + 1; falhas := falhas || format(E'
+- reativação reservou %s de 40 iPads', v); end if;
+  n := n + 1; select count(*) into v from public.historico
+    where pedido_id = v_a and de = 'cancelado' and para = 'pendente' and por = 't-resp' || d;
+  if v <> 1 then k := k + 1; falhas := falhas || E'
+- histórico da reativação ausente'; end if;
+
+  -- reativação que cabe: D (20) cancelado, sozinho no horário, volta disponível com tudo
+  insert into public.pedidos (id, email, professor, turma, dispositivo, quantidade, quantidade_reservada,
+                              data, inicio, fim, checagem, andamento)
+    values (gen_random_uuid(), 't-prof' || d, 'Professor Teste', 'Year 4', 'ipad', 20, 20,
+            current_date + 4, '10:00', '11:00', 'disponivel', 'cancelado')
+    returning id into v_d;
+  set local role authenticated;
+  perform public.marcar_andamento(v_d, 'para_amanha');
+  reset role;
+  n := n + 1; select checagem || '/' || quantidade_reservada || '/' || andamento into v_txt
+    from public.pedidos where id = v_d;
+  if v_txt <> 'disponivel/20/para_amanha' then k := k + 1; falhas := falhas || E'
+- reativação que cabe: ' || v_txt; end if;
+
+  -- a função interna não é chamável pela API
+  n := n + 1; if has_function_privilege('authenticated', 'public.recalcular_reserva(uuid)', 'execute')
+      or has_function_privilege('anon', 'public.recalcular_reserva(uuid)', 'execute') then
+    k := k + 1; falhas := falhas || E'
+- recalcular_reserva exposta à API'; end if;
 
   -- marcar_aviso só pelo service_role
   set local role service_role;
