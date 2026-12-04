@@ -65,3 +65,5 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, .botao:focus-
 .mensagens p { margin: 0 0 6px; padding: 10px 12px; border-radius: 6px; font-weight: 700; overflow-wrap: anywhere; }
 .mensagens .erro { background: var(--alerta-fundo); color: var(--vermelho-escuro); }
 .mensagens .ok { background: var(--ok-fundo); color: var(--ok-texto); }
+
+.informativos h2 { margin: 16px 0 8px; font-size: 16px; }
