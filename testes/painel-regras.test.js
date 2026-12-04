@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { usoPorHorario, rotuloData, hhmm, somarDias, agruparPorData } from '../js/painel-regras.js';
+import { usoPorHorario, rotuloData, hhmm, somarDias, agruparPorData, datasDoFiltro } from '../js/painel-regras.js';
 
 const DISP = [
   { codigo: 'ipad', nome: 'iPad', total: 40 },
@@ -47,4 +47,13 @@ test('hhmm e somarDias', () => {
 test('agruparPorData mantém a ordem', () => {
   const g = agruparPorData([p({ data: '2026-11-12' }), p({ data: '2026-11-12' }), p({ data: '2026-11-13' })]);
   assert.deepEqual(g.map(([d, l]) => [d, l.length]), [['2026-11-12', 2], ['2026-11-13', 1]]);
+});
+
+test('datasDoFiltro: mantém datas válidas', () =>
+  assert.deepEqual(datasDoFiltro('2026-11-01', '2026-11-30', '2026-11-12'), { de: '2026-11-01', ate: '2026-11-30' }));
+test('datasDoFiltro: vazio volta para hoje e hoje + 14', () =>
+  assert.deepEqual(datasDoFiltro('', '', '2026-11-12'), { de: '2026-11-12', ate: '2026-11-26' }));
+test('datasDoFiltro: só um campo vazio', () => {
+  assert.deepEqual(datasDoFiltro('', '2026-12-01', '2026-11-12'), { de: '2026-11-12', ate: '2026-12-01' });
+  assert.deepEqual(datasDoFiltro('2026-11-01', undefined, '2026-11-12'), { de: '2026-11-01', ate: '2026-11-26' });
 });

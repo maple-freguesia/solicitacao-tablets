@@ -3,7 +3,7 @@ import {
   listarTurmas, listarDispositivos, salvarAlunos,
 } from './supabase.js';
 import { hojeEmSaoPaulo } from './regras.js';
-import { usoPorHorario, rotuloData, hhmm, somarDias, agruparPorData } from './painel-regras.js';
+import { usoPorHorario, rotuloData, hhmm, somarDias, agruparPorData, datasDoFiltro } from './painel-regras.js';
 
 const $ = (id) => document.getElementById(id);
 const ROTULO_CHECAGEM = { disponivel: 'Disponível', parcial: 'Conflito parcial', conflito: 'Conflito' };
@@ -24,6 +24,15 @@ function mostrar(mensagem, tipo) {
   area.replaceChildren(el('p', tipo, mensagem));
 }
 
+// Erro com botão para repetir a carga dos dados, sem sair do painel.
+function mostrarErroComRetentar(mensagem) {
+  const area = $('mensagens');
+  const p = el('p', 'erro', `${mensagem} `);
+  const b = botao('Tentar de novo', () => { mostrar(''); carregarTudo(); });
+  p.append(b);
+  area.replaceChildren(p);
+}
+
 function telas(qual) {
   for (const t of ['carregando', 'tela-entrada', 'tela-negado', 'tela-painel']) $(t).hidden = t !== qual;
 }
@@ -39,12 +48,20 @@ function filtroAndamento() {
   return v;
 }
 
-async function acao(fazer, sucesso) {
+// Desativa os botões da linha enquanto a ação roda, para não disparar duas vezes.
+async function acao(fazer, sucesso, acoes) {
+  const botoes = acoes ? [...acoes.querySelectorAll('button')] : [];
+  if (acoes?.dataset.ocupado) return;
+  if (acoes) acoes.dataset.ocupado = '1';
+  for (const b of botoes) b.disabled = true;
   try {
     const resultado = await fazer();
     mostrar(typeof sucesso === 'function' ? sucesso(resultado) : sucesso, 'ok');
   } catch (e) {
     mostrar(e.message, 'erro');
+  } finally {
+    if (acoes) delete acoes.dataset.ocupado;
+    for (const b of botoes) b.disabled = false;
   }
   await carregarLista();
 }
@@ -75,17 +92,17 @@ function cartaoPedido(p) {
   if (p.observacao) c.append(el('p', 'detalhe', `Obs.: ${p.observacao}`));
 
   const acoes = el('div', 'acoes');
-  const marcar = (valor, msg) => () => acao(() => marcarAndamento(p.id, valor), msg);
+  const marcar = (valor, msg) => () => acao(() => marcarAndamento(p.id, valor), msg, acoes);
   acoes.append(botao('Entregue', marcar('entregue', 'Marcado como entregue.')));
   acoes.append(botao('Para amanhã', marcar('para_amanha', 'Marcado para amanhã.')));
   acoes.append(botao('Para depois', marcar('para_depois', 'Marcado para depois.')));
   acoes.append(botao('Cancelar', () => {
-    if (!window.confirm('Cancelar este pedido?')) return;
-    acao(() => marcarAndamento(p.id, 'cancelado'), 'Pedido cancelado.');
+    if (acoes.dataset.ocupado || !window.confirm('Cancelar este pedido?')) return;
+    acao(() => marcarAndamento(p.id, 'cancelado'), 'Pedido cancelado.', acoes);
   }));
   if (p.checagem === 'parcial' || p.checagem === 'conflito') {
     acoes.append(botao('Checar de novo', () => acao(() => checarDeNovo(p.id),
-      (r) => `Checagem refeita: ${ROTULO_CHECAGEM[r?.checagem] ?? 'concluída'}.`)));
+      (r) => `Checagem refeita: ${ROTULO_CHECAGEM[r?.checagem] ?? 'concluída'}.`, acoes)));
   }
   c.append(acoes);
   return c;
@@ -100,14 +117,17 @@ async function carregarLista() {
   const lista = $('lista');
   let pedidos;
   try {
-    pedidos = await listarPedidos({ de: $('f-de').value, ate: $('f-ate').value, andamento: filtroAndamento() });
+    const datas = datasDoFiltro($('f-de').value, $('f-ate').value, hojeEmSaoPaulo());
+    $('f-de').value = datas.de;
+    $('f-ate').value = datas.ate;
+    pedidos = await listarPedidos({ de: datas.de, ate: datas.ate, andamento: filtroAndamento() });
   } catch (e) {
-    mostrar(e.message, 'erro');
-    return;
+    mostrarErroComRetentar(e.message);
+    return false;
   }
   if (pedidos.length === 0) {
     lista.replaceChildren(el('p', 'apoio', 'Nenhum pedido neste filtro.'));
-    return;
+    return true;
   }
   const usos = usoPorHorario(pedidos, dispositivos);
   const blocos = [];
@@ -117,6 +137,18 @@ async function carregarLista() {
     for (const p of doDia) blocos.push(cartaoPedido(p));
   }
   lista.replaceChildren(...blocos);
+  return true;
+}
+
+// Carrega dispositivos (se faltarem) e a lista; erros ficam no painel, com "Tentar de novo".
+async function carregarTudo() {
+  try {
+    if (dispositivos.length === 0) dispositivos = await listarDispositivos();
+  } catch (e) {
+    mostrarErroComRetentar(e.message);
+    return;
+  }
+  await carregarLista();
 }
 
 async function carregarTurmas() {
@@ -167,19 +199,18 @@ async function iniciar() {
   }
   $('aba-pedidos').addEventListener('click', () => aba('pedidos'));
   $('aba-turmas').addEventListener('click', () => { aba('turmas'); carregarTurmas().catch((e) => mostrar(e.message, 'erro')); });
-  for (const id of ['f-de', 'f-ate', 'f-andamento']) $(id).addEventListener('change', carregarLista);
+  for (const id of ['f-de', 'f-ate', 'f-andamento']) $(id).addEventListener('change', carregarTudo);
 
   try {
     const sessao = await sessaoAtual();
     if (!sessao) { telas('tela-entrada'); return; }
     if (!(await ehResponsavel())) { telas('tela-negado'); return; }
     $('email-logado').textContent = sessao.user.email;
-    dispositivos = await listarDispositivos();
     const hoje = hojeEmSaoPaulo();
     $('f-de').value = hoje;
     $('f-ate').value = somarDias(hoje, 14);
     telas('tela-painel');
-    await carregarLista();
+    await carregarTudo();
   } catch (e) {
     telas('tela-entrada');
     mostrar(e.message, 'erro');

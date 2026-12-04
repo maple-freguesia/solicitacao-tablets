@@ -49,3 +49,9 @@ export function usoPorHorario(pedidos, dispositivos) {
   return [...faixas.values()].sort((x, y) =>
     x.data.localeCompare(y.data) || x.inicio.localeCompare(y.inicio) || x.fim.localeCompare(y.fim));
 }
+
+// Datas do filtro: campo vazio (ou inválido) volta para o padrão (hoje e hoje + 14 dias).
+export function datasDoFiltro(de, ate, hoje) {
+  const valida = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+  return { de: valida(de) ? de : hoje, ate: valida(ate) ? ate : somarDias(hoje, 14) };
+}
