@@ -3,11 +3,11 @@ import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 import { mensagemRfc2822, montarAviso } from "../_shared/aviso.ts";
 import type { Pedido } from "../_shared/aviso.ts";
 import { enviarGmail } from "../_shared/gmail.ts";
+import { erroParaProfessor, formatoValido } from "../_shared/erros.ts";
 
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void };
 
 const ORIGENS = ["https://maple-freguesia.github.io", "http://localhost:5173"];
-const ERRO_GERAL = "Não foi possível registrar agora. Tente de novo em alguns minutos.";
 
 function cabecalhos(req: Request): Record<string, string> {
   const origem = req.headers.get("Origin") ?? "";
@@ -54,6 +54,9 @@ Deno.serve(async (req) => {
     typeof b.quantidade === "number" &&
     (b.observacao === undefined || b.observacao === null || typeof b.observacao === "string");
   if (!valido) return resposta(req, 400, { erro: "Preencha todos os campos do pedido." });
+  if (!formatoValido(b as { quantidade: number; data: string; inicio: string; fim: string })) {
+    return resposta(req, 400, { erro: "Confira os dados do pedido." });
+  }
 
   const usuario = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
     global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } },
@@ -70,10 +73,9 @@ Deno.serve(async (req) => {
   });
 
   if (error) {
-    if (error.code === "42501") return resposta(req, 403, { erro: error.message });
-    if (error.code === "22023" || error.code === "23514") return resposta(req, 400, { erro: error.message });
-    console.error("Falha ao criar pedido", error.code ?? "sem código");
-    return resposta(req, 500, { erro: ERRO_GERAL });
+    const r = erroParaProfessor(error.code ?? "", error.message ?? "", error.details ?? "");
+    if (r.status === 500) console.error("Falha ao criar pedido", error.code ?? "sem código");
+    return resposta(req, r.status, { erro: r.erro });
   }
 
   const pedido = data as Pedido;
