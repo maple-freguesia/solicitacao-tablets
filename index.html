@@ -6,12 +6,20 @@
   <title>Agendamento de iPads e Tablets — Maple Bear Freguesia</title>
   <meta name="theme-color" content="#A81013">
   <meta name="robots" content="noindex">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
   <link rel="stylesheet" href="css/estilo.css">
 </head>
 <body>
   <main class="cartao">
-    <img class="logo" src="img/maple-bear-tres-brasoes.png" alt="Maple Bear Freguesia" height="48">
-    <h1>Agendamento de iPads e Tablets — Unidade Bananal</h1>
+    <header class="topo">
+      <img class="logo" src="img/maple-bear-tres-brasoes-faixa.png" alt="Maple Bear Freguesia" width="165" height="56">
+      <div>
+        <h1>Agendamento de iPads e Tablets</h1>
+        <p class="unidade">Unidade Bananal</p>
+      </div>
+    </header>
 
     <p id="carregando" class="carregando">Carregando…</p>
 
@@ -32,19 +40,21 @@
         <label for="turma">Turma</label>
         <select id="turma" name="turma" required><option value="">Escolha…</option></select>
       </div>
-      <div class="campo">
-        <label for="dispositivo">Dispositivo</label>
-        <select id="dispositivo" name="dispositivo" required><option value="">Escolha…</option></select>
-      </div>
-      <div class="campo">
-        <label for="quantidade">Quantidade</label>
-        <input id="quantidade" name="quantidade" type="number" min="1" max="40" step="1" inputmode="numeric" required>
-      </div>
-      <div class="campo">
-        <label for="data">Data</label>
-        <input id="data" name="data" type="date" required>
+      <div class="linha">
+        <div class="campo">
+          <label for="dispositivo">Dispositivo</label>
+          <select id="dispositivo" name="dispositivo" required><option value="">Escolha…</option></select>
+        </div>
+        <div class="campo">
+          <label for="quantidade">Quantidade</label>
+          <input id="quantidade" name="quantidade" type="number" min="1" max="40" step="1" inputmode="numeric" required>
+        </div>
       </div>
       <div class="linha">
+        <div class="campo">
+          <label for="data">Data</label>
+          <input id="data" name="data" type="date" required>
+        </div>
         <div class="campo">
           <label for="inicio">Início</label>
           <input id="inicio" name="inicio" type="time" step="300" required>

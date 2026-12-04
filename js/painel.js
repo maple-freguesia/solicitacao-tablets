@@ -73,14 +73,22 @@ function botao(texto, aoClicar) {
   return b;
 }
 
+// Cartão do pedido: horário à esquerda; a faixa e o selo levam a cor do andamento.
 function cartaoPedido(p) {
-  const c = el('article', `pedido${p.andamento === 'cancelado' ? ' cancelado' : ''}`);
-  c.append(el('p', 'titulo', `${hhmm(p.inicio)}–${hhmm(p.fim)} · ${p.turma} · ${p.professor}`));
-  c.append(el('p', 'detalhe', `${nomeDispositivo(p.dispositivo)} · reservados ${p.quantidade_reservada}/${p.quantidade} · ${ROTULO_ANDAMENTO[p.andamento] ?? p.andamento}`));
+  const c = el('article', `pedido and-${p.andamento}`);
+  const hora = el('div', 'hora');
+  hora.append(el('span', 'inicio', hhmm(p.inicio)), el('span', 'fim', `até ${hhmm(p.fim)}`));
+  const corpo = el('div', 'corpo');
+  c.append(hora, corpo);
+
+  const cabeca = el('div', 'cabeca');
+  cabeca.append(el('p', 'titulo', p.turma), el('span', `estado and-${p.andamento}`, ROTULO_ANDAMENTO[p.andamento] ?? p.andamento));
+  corpo.append(cabeca, el('p', 'quem', p.professor));
+  corpo.append(el('p', 'detalhe', `${nomeDispositivo(p.dispositivo)}: ${p.quantidade_reservada} de ${p.quantidade} reservados`));
 
   const linha = el('p', 'detalhe');
   linha.append(el('span', `selo ${p.checagem}`, ROTULO_CHECAGEM[p.checagem] ?? p.checagem));
-  if (p.motivo) linha.append(` ${p.motivo}`);
+  if (p.motivo) linha.append(el('span', 'motivo', p.motivo));
   if (p.aviso_enviado === false) {
     const aviso = el('span', 'sem-aviso', '✉!');
     aviso.title = 'Aviso por e-mail não enviado';
@@ -88,14 +96,20 @@ function cartaoPedido(p) {
     aviso.setAttribute('aria-label', 'Aviso por e-mail não enviado');
     linha.append(aviso);
   }
-  c.append(linha);
-  if (p.observacao) c.append(el('p', 'detalhe', `Obs.: ${p.observacao}`));
+  corpo.append(linha);
+  if (p.observacao) corpo.append(el('p', 'obs', `Obs.: ${p.observacao}`));
 
   const acoes = el('div', 'acoes');
   const marcar = (valor, msg) => () => acao(() => marcarAndamento(p.id, valor), msg, acoes);
-  acoes.append(botao('Entregue', marcar('entregue', 'Marcado como entregue.')));
-  acoes.append(botao('Para amanhã', marcar('para_amanha', 'Marcado para amanhã.')));
-  acoes.append(botao('Para depois', marcar('para_depois', 'Marcado para depois.')));
+  const marca = (texto, valor, msg) => {
+    const b = botao(texto, marcar(valor, msg));
+    b.classList.add('marca', `and-${valor}`);
+    b.setAttribute('aria-pressed', String(p.andamento === valor));
+    return b;
+  };
+  acoes.append(marca('Entregue', 'entregue', 'Marcado como entregue.'));
+  acoes.append(marca('Para amanhã', 'para_amanha', 'Marcado para amanhã.'));
+  acoes.append(marca('Para depois', 'para_depois', 'Marcado para depois.'));
   acoes.append(botao('Cancelar', () => {
     if (acoes.dataset.ocupado || !window.confirm('Cancelar este pedido?')) return;
     acao(() => marcarAndamento(p.id, 'cancelado'), 'Pedido cancelado.', acoes);
@@ -125,14 +139,28 @@ function cartaoPedido(p) {
     }
   });
   botaoHistorico.setAttribute('aria-expanded', 'false');
+  botaoHistorico.classList.add('discreto');
   acoes.append(botaoHistorico);
-  c.append(acoes, historico);
+  corpo.append(acoes, historico);
   return c;
 }
 
-function textoUso(f) {
-  const partes = dispositivos.map((d) => `${d.codigo === 'ipad' ? 'iPads' : d.nome}: ${f.uso[d.codigo] ?? 0}/${d.total}`);
-  return `${f.inicio}–${f.fim} em uso — ${partes.join(' · ')}`;
+// Faixa de uso por horário, com uma barra por dispositivo.
+function blocoUso(f) {
+  const bloco = el('p', 'uso');
+  bloco.append(el('span', 'uso-hora', `${f.inicio}–${f.fim}`));
+  for (const d of dispositivos) {
+    const usados = f.uso[d.codigo] ?? 0;
+    const medidor = el('span', 'medidor');
+    const barra = el('span', `barra${usados >= d.total ? ' cheia' : ''}`);
+    const preenchido = el('span');
+    preenchido.style.width = `${Math.min(100, Math.round((usados / d.total) * 100))}%`;
+    barra.append(preenchido);
+    barra.setAttribute('aria-hidden', 'true');
+    medidor.append(el('span', '', d.codigo === 'ipad' ? 'iPads' : d.nome), barra, el('span', '', `${usados} de ${d.total}`));
+    bloco.append(medidor);
+  }
+  return bloco;
 }
 
 async function carregarLista() {
@@ -150,7 +178,7 @@ async function carregarLista() {
     const blocos = [];
     for (const [data, doDia] of agruparPorData(pedidos)) {
       blocos.push(el('h2', 'dia', rotuloData(data)));
-      for (const f of usos.filter((u) => u.data === data)) blocos.push(el('p', 'uso', textoUso(f)));
+      for (const f of usos.filter((u) => u.data === data)) blocos.push(blocoUso(f));
       for (const p of doDia) blocos.push(cartaoPedido(p));
     }
     lista.replaceChildren(...blocos);
