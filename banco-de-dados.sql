@@ -131,3 +131,110 @@ create policy pedidos_ler on public.pedidos for select to authenticated
 
 create policy historico_ler on public.historico for select to authenticated
   using (public.eh_responsavel());
+
+-- =====================================================================
+-- Seção 002: regra de conflito (ordem de chegada)
+-- Funções internas (ocupado, resultado_checagem) não têm grant para a API;
+-- só criar_pedido é chamada pelo app (authenticated).
+-- =====================================================================
+
+-- Maior quantidade reservada em uso ao mesmo tempo dentro de [p_inicio, p_fim),
+-- entre pedidos não cancelados (exceto p_ignorar). Os instantes testados são o
+-- início da janela e todo início de pedido que caia dentro dela.
+create function public.ocupado(p_dispositivo text, p_data date, p_inicio time, p_fim time,
+                               p_ignorar uuid default null) returns int
+language sql stable security definer set search_path = ''
+as $$
+  with candidatos as (
+    select p_inicio as t
+    union
+    select p.inicio
+    from public.pedidos p
+    where p.dispositivo = p_dispositivo and p.data = p_data
+      and p.andamento <> 'cancelado'
+      and p.id is distinct from p_ignorar
+      and p.inicio > p_inicio and p.inicio < p_fim
+  )
+  select coalesce(max(s.soma), 0)::int
+  from (
+    select (select coalesce(sum(p.quantidade_reservada), 0)
+            from public.pedidos p
+            where p.dispositivo = p_dispositivo and p.data = p_data
+              and p.andamento <> 'cancelado'
+              and p.id is distinct from p_ignorar
+              and p.inicio <= c.t and c.t < p.fim) as soma
+    from candidatos c
+  ) s
+$$;
+
+-- Resultado da checagem a partir do que está livre e do que foi pedido.
+-- Reaproveitada por criar_pedido e pela nova checagem (tarefa seguinte).
+create function public.resultado_checagem(p_livre int, p_quantidade int)
+returns table (checagem text, quantidade_reservada int, motivo text)
+language sql immutable set search_path = ''
+as $$
+  select case when p_livre >= p_quantidade then 'disponivel'
+              when p_livre > 0 then 'parcial'
+              else 'conflito' end,
+         case when p_livre >= p_quantidade then p_quantidade
+              when p_livre > 0 then p_livre
+              else 0 end,
+         case when p_livre >= p_quantidade then null
+              when p_livre > 0 then 'Só há ' || p_livre || ' de ' || p_quantidade || ' disponíveis nesse horário.'
+              else 'Nenhum disponível nesse horário.' end
+$$;
+
+-- Cria o pedido já com a checagem de conflito. A trava por dispositivo e dia
+-- (advisory lock) garante que dois pedidos simultâneos não reservem o mesmo estoque.
+create function public.criar_pedido(p_professor text, p_turma text, p_dispositivo text, p_quantidade int,
+                                    p_data date, p_inicio time, p_fim time, p_observacao text)
+returns public.pedidos
+language plpgsql volatile security definer set search_path = ''
+as $$
+declare
+  v_email text := public.email_da_escola();
+  v_total int;
+  v_teto int;
+  v_livre int;
+  v_res record;
+  v_ped public.pedidos;
+begin
+  if v_email is null then
+    raise exception 'Use seu e-mail @maplebearfreguesia.com.br.' using errcode = '42501';
+  end if;
+  if p_data < (now() at time zone 'America/Sao_Paulo')::date then
+    raise exception 'A data já passou.' using errcode = '22023';
+  end if;
+  if p_quantidade is null or p_quantidade < 1 then
+    raise exception 'Quantidade inválida.' using errcode = '22023';
+  end if;
+
+  select d.total, coalesce(t.alunos, d.total) into v_total, v_teto
+  from public.dispositivos d
+  left join public.turmas t on t.nome = p_turma
+  where d.codigo = p_dispositivo;
+  if v_total is null then
+    raise exception 'Dispositivo inválido.' using errcode = '22023';
+  end if;
+  if p_quantidade > v_teto then
+    raise exception 'A quantidade passa do número de alunos da turma (%).', v_teto using errcode = '22023';
+  end if;
+
+  perform pg_advisory_xact_lock(hashtext(p_dispositivo || p_data::text));
+
+  v_livre := greatest(v_total - public.ocupado(p_dispositivo, p_data, p_inicio, p_fim), 0);
+  select * into v_res from public.resultado_checagem(v_livre, p_quantidade);
+
+  insert into public.pedidos (email, professor, turma, dispositivo, quantidade, quantidade_reservada,
+                              data, inicio, fim, observacao, checagem, motivo)
+  values (v_email, trim(p_professor), p_turma, p_dispositivo, p_quantidade, v_res.quantidade_reservada,
+          p_data, p_inicio, p_fim, p_observacao, v_res.checagem, v_res.motivo)
+  returning * into v_ped;
+  return v_ped;
+end
+$$;
+
+revoke all on function public.ocupado(text, date, time, time, uuid) from public, anon, authenticated;
+revoke all on function public.resultado_checagem(int, int) from public, anon, authenticated;
+revoke all on function public.criar_pedido(text, text, text, int, date, time, time, text) from public, anon;
+grant execute on function public.criar_pedido(text, text, text, int, date, time, time, text) to authenticated;
