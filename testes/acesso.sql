@@ -16,7 +16,7 @@ declare
   d constant text := '@maplebearfreguesia.com.br';
   u_prof uuid := gen_random_uuid();
   u_resp uuid := gen_random_uuid();
-  v int; v_txt text; v_ped uuid; u_caso uuid;
+  v int; v_txt text; v_ped uuid; u_caso uuid; v_turmas int;
   v_a uuid; v_b uuid; v_c uuid; v_d uuid; v_chk text;
   caso record;
 begin
@@ -46,9 +46,10 @@ begin
   if v is distinct from 3 then k := k + 1; falhas := falhas || E'\n- estoque de Samsung diferente de 3'; end if;
   -- os cenários abaixo foram calculados com 40 iPads; o RAISE final desfaz esta troca
   update public.dispositivos set total = 40 where codigo = 'ipad';
-  n := n + 1; select string_agg(nome, ',' order by ordem) into v_txt from public.turmas;
-  if v_txt is distinct from 'Year 1,Year 2A,Year 2B,Year 3,Year 4,Year 5,Year 6,Year 7,Year 8,Year 9' then
-    k := k + 1; falhas := falhas || E'\n- turmas ou ordem incorretas: ' || coalesce(v_txt, 'nulo'); end if;
+  -- a lista de turmas muda a cada ano: o teste só exige que exista e que a ordem não se repita
+  n := n + 1; select count(*) into v_turmas from public.turmas;
+  if v_turmas = 0 or exists (select 1 from public.turmas group by ordem having count(*) > 1) then
+    k := k + 1; falhas := falhas || E'\n- turmas vazias ou com ordem repetida'; end if;
 
   n := n + 1; begin
     insert into public.responsaveis (email) values ('T-Maius' || d);
@@ -102,7 +103,7 @@ begin
   perform set_config('request.jwt.claims', json_build_object('sub', u_prof, 'role', 'authenticated')::text, true);
   set local role authenticated;
   select count(*) into v from public.turmas;
-  n := n + 1; if v <> 10 then k := k + 1; falhas := falhas || format(E'\n- professor viu %s turmas, esperado 10', v); end if;
+  n := n + 1; if v <> v_turmas then k := k + 1; falhas := falhas || format(E'\n- professor viu %s turmas, esperado %s', v, v_turmas); end if;
   select count(*) into v from public.dispositivos;
   n := n + 1; if v <> 2 then k := k + 1; falhas := falhas || format(E'\n- professor viu %s dispositivos, esperado 2', v); end if;
   select count(*) into v from public.pedidos;

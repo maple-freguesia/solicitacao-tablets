@@ -70,7 +70,8 @@ insert into public.dispositivos (codigo, nome, total) values
 
 insert into public.turmas (nome, ordem) values
   ('Year 1', 1), ('Year 2A', 2), ('Year 2B', 3), ('Year 3', 4), ('Year 4', 5),
-  ('Year 5', 6), ('Year 6', 7), ('Year 7', 8), ('Year 8', 9), ('Year 9', 10);
+  ('Year 5', 6), ('Year 6', 7), ('Year 7', 8), ('Year 8', 9), ('Year 9', 10),
+  ('Year 10', 11);
 
 -- ---------- funções de acesso ----------
 -- "Verificado" = auth.users.email_confirmed_at preenchido, lido pelo auth.uid() do JWT.
