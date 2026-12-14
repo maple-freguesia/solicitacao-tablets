@@ -25,6 +25,15 @@ begin
     (u_prof, 't-prof' || d, 'authenticated', 'authenticated', now()),
     (u_fora, 't-fora@example.com', 'authenticated', 'authenticated', now());
 
+  -- permissões padrão (migração 005): função e tabela novas não ficam abertas à API
+  execute 'create function public.teste_padrao() returns int language sql as ''select 1''';
+  execute 'create table public.teste_padrao_t (x int)';
+  n := n + 1; if has_function_privilege('anon', 'public.teste_padrao()', 'execute')
+      or has_function_privilege('authenticated', 'public.teste_padrao()', 'execute')
+      or has_table_privilege('anon', 'public.teste_padrao_t', 'select')
+      or has_table_privilege('authenticated', 'public.teste_padrao_t', 'select') then
+    k := k + 1; falhas := falhas || E'\n- objeto novo ficou aberto à API'; end if;
+
   n := n + 1; if has_function_privilege('anon', 'public.criar_pedido(text,text,text,int,date,time,time,text)', 'execute')
       or has_function_privilege('anon', 'public.ocupado(text,date,time,time,uuid)', 'execute')
       or has_function_privilege('authenticated', 'public.ocupado(text,date,time,time,uuid)', 'execute')
@@ -152,6 +161,42 @@ begin
     k := k + 1; falhas := falhas || E'\n- fim igual ao início foi aceito';
   exception when check_violation then null; end;
   reset role;
+
+  -- ================= limites contra abuso (migração 005) =================
+  set local role authenticated;
+  n := n + 1; begin
+    perform public.criar_pedido('Professor Teste', 'Year 1', 'ipad', 5, current_date + 366, '08:00', '09:00', null);
+    k := k + 1; falhas := falhas || E'\n- data a mais de 1 ano foi aceita';
+  exception when sqlstate '22023' then
+    if sqlerrm <> 'Escolha uma data até 1 ano à frente.' then
+      k := k + 1; falhas := falhas || E'\n- mensagem da data longe: ' || sqlerrm; end if;
+  end;
+  reset role;
+  delete from public.pedidos;
+  -- 25 pedidos nas últimas 24 h: o 26º é recusado
+  insert into public.pedidos (email, professor, turma, dispositivo, quantidade, quantidade_reservada,
+                              data, inicio, fim, checagem)
+    select 't-prof' || d, 'Professor Teste', 'Year 1', 'samsung', 1, 0, dia + 30, '08:00', '09:00', 'conflito'
+    from generate_series(1, 25);
+  set local role authenticated;
+  n := n + 1; begin
+    perform public.criar_pedido('Professor Teste', 'Year 1', 'ipad', 1, dia, '08:00', '09:00', null);
+    k := k + 1; falhas := falhas || E'\n- 26º pedido em 24 h foi aceito';
+  exception when sqlstate '22023' then
+    if sqlerrm <> 'Você fez muitos pedidos nas últimas 24 horas. Fale com o TI (ramal 219).' then
+      k := k + 1; falhas := falhas || E'\n- mensagem do limite: ' || sqlerrm; end if;
+  end;
+  reset role;
+  -- os mesmos 25 com mais de 24 h não contam
+  update public.pedidos set criado_em = now() - interval '25 hours';
+  set local role authenticated;
+  n := n + 1; begin
+    perform public.criar_pedido('Professor Teste', 'Year 1', 'ipad', 1, dia, '08:00', '09:00', null);
+  exception when others then
+    k := k + 1; falhas := falhas || E'\n- pedido recusado com pedidos antigos: ' || sqlerrm;
+  end;
+  reset role;
+  delete from public.pedidos;
 
   -- ================= e-mail de fora do domínio (Foco 3) =================
   perform set_config('request.jwt.claims', json_build_object('sub', u_fora, 'role', 'authenticated')::text, true);

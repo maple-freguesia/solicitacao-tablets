@@ -1,3 +1,10 @@
+// As páginas não podem ser abertas dentro de outro site (o GitHub Pages não deixa mandar o cabeçalho
+// que proíbe isso): se estiver num iframe, esconde tudo e para.
+if (window.top !== window.self) {
+  document.documentElement.style.display = 'none';
+  throw new Error('Página aberta dentro de outro site.');
+}
+
 // A chave publicável pode ficar no navegador: quem protege os dados é o RLS do banco.
 const URL_SUPABASE = 'https://jjvrtnkipgkirldkkslg.supabase.co';
 const CHAVE_PUBLICAVEL = 'sb_publishable_CMI4tf70Y0vTZLDZVBJH_Q_Dkb_xJbx';

@@ -72,3 +72,9 @@ test('textoDoResultado: parcial e conflito', () => {
   assert.equal(textoDoResultado({ checagem: 'conflito', motivo: 'Nenhum disponível nesse horário.' }),
     'Pedido registrado, mas não há aparelhos disponíveis nesse horário. O TI vai entrar em contato.');
 });
+
+test('data até 1 ano à frente', () => {
+  assert.deepEqual(com({ data: '2027-11-11' }), []);
+  assert.ok(com({ data: '2027-11-12' }).includes('Escolha uma data até 1 ano à frente.'));
+  assert.ok(com({ data: '9999-12-31' }).includes('Escolha uma data até 1 ano à frente.'));
+});

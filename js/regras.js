@@ -5,6 +5,13 @@ export function hojeEmSaoPaulo(agora = new Date()) {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(agora);
 }
 
+// Soma dias a uma data AAAA-MM-DD (mesmo limite do banco: hoje + 365).
+function somarDias(iso, dias) {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + dias);
+  return d.toISOString().slice(0, 10);
+}
+
 // Devolve as mensagens de erro, em ordem; lista vazia se estiver tudo certo.
 export function validarPedido(campos, hojeIso) {
   const c = campos ?? {};
@@ -19,6 +26,7 @@ export function validarPedido(campos, hojeIso) {
   }
   if (!c.data) erros.push('Informe a data.');
   else if (c.data < hojeIso) erros.push('A data já passou.');
+  else if (c.data > somarDias(hojeIso, 365)) erros.push('Escolha uma data até 1 ano à frente.');
   if (!c.inicio || !c.fim) erros.push('Informe os dois horários.');
   else if (c.fim <= c.inicio) erros.push('O horário final precisa ser depois do inicial.');
   if (String(c.observacao ?? '').length > 500) erros.push('A observação pode ter até 500 caracteres.');

@@ -61,6 +61,8 @@ create table public.historico (
   para      text not null
 );
 create index historico_pedido_idx on public.historico (pedido_id);
+-- Usado no limite de pedidos por conta (criar_pedido).
+create index pedidos_email_criado_idx on public.pedidos (email, criado_em);
 
 -- ---------- dados iniciais ----------
 
@@ -72,6 +74,14 @@ insert into public.turmas (nome, ordem) values
   ('Year 1', 1), ('Year 2A', 2), ('Year 2B', 3), ('Year 3', 4), ('Year 4', 5),
   ('Year 5', 6), ('Year 6', 7), ('Year 7', 8), ('Year 8', 9), ('Year 9', 10),
   ('Year 10', 11);
+
+-- ---------- permissões padrão ----------
+-- Nada criado depois no schema public fica aberto à API sem um GRANT explícito.
+-- o EXECUTE para PUBLIC é padrão global do Postgres: só sai com o comando sem "in schema"
+alter default privileges for role postgres revoke execute on functions from public;
+alter default privileges for role postgres in schema public revoke execute on functions from anon, authenticated;
+alter default privileges for role postgres in schema public revoke all on tables from anon, authenticated;
+alter default privileges for role postgres in schema public revoke all on sequences from anon, authenticated;
 
 -- ---------- funções de acesso ----------
 -- "Verificado" = auth.users.email_confirmed_at preenchido, lido pelo auth.uid() do JWT.
@@ -187,6 +197,7 @@ $$;
 
 -- Cria o pedido já com a checagem de conflito. A trava por dispositivo e dia
 -- (advisory lock) garante que dois pedidos simultâneos não reservem o mesmo estoque.
+-- Limites contra abuso (migração 005): data até 1 ano à frente e até 25 pedidos por conta em 24 h.
 create function public.criar_pedido(p_professor text, p_turma text, p_dispositivo text, p_quantidade int,
                                     p_data date, p_inicio time, p_fim time, p_observacao text)
 returns public.pedidos
@@ -194,6 +205,7 @@ language plpgsql volatile security definer set search_path = ''
 as $$
 declare
   v_email text := public.email_da_escola();
+  v_hoje date := (now() at time zone 'America/Sao_Paulo')::date;
   v_total int;
   v_teto int;
   v_livre int;
@@ -203,11 +215,21 @@ begin
   if v_email is null then
     raise exception 'Use seu e-mail @maplebearfreguesia.com.br.' using errcode = '42501';
   end if;
-  if p_data < (now() at time zone 'America/Sao_Paulo')::date then
+  if p_data < v_hoje then
     raise exception 'A data já passou.' using errcode = '22023';
+  end if;
+  if p_data > v_hoje + 365 then
+    raise exception 'Escolha uma data até 1 ano à frente.' using errcode = '22023';
   end if;
   if p_quantidade is null or p_quantidade < 1 then
     raise exception 'Quantidade inválida.' using errcode = '22023';
+  end if;
+
+  -- limite por conta (cada pedido gera dois e-mails); a trava evita passar do limite com envios simultâneos
+  perform pg_advisory_xact_lock(hashtext('limite:' || v_email));
+  if (select count(*) from public.pedidos p
+      where p.email = v_email and p.criado_em > now() - interval '24 hours') >= 25 then
+    raise exception 'Você fez muitos pedidos nas últimas 24 horas. Fale com o TI (ramal 219).' using errcode = '22023';
   end if;
 
   select d.total, t.alunos into v_total, v_teto
