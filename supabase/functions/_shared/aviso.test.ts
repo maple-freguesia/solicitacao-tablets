@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mensagemRfc2822, montarAviso } from "./aviso.ts";
+import { mensagemRfc2822, montarAviso, montarConfirmacao } from "./aviso.ts";
 import type { Pedido } from "./aviso.ts";
 
 const pedido: Pedido = {
@@ -62,4 +62,40 @@ test("mensagem RFC 2822 em base64url com assunto codificado", () => {
   assert.ok(msg.includes("To: b@exemplo.com"));
   const corpo = msg.split("\r\n\r\n")[1].replace(/\r\n/g, "");
   assert.equal(new TextDecoder().decode(Uint8Array.from(atob(corpo), (c) => c.charCodeAt(0))), texto);
+});
+
+// ---------- confirmação para o professor ----------
+
+test("confirmação: assunto com turma, data e horário", () => {
+  const { assunto } = montarConfirmacao(pedido);
+  assert.equal(assunto, "[Tablets] Pedido recebido — Year 6, 01/12/2026 08:30–09:30");
+});
+
+test("confirmação: saudação, resumo e lembrete de devolução", () => {
+  const { texto } = montarConfirmacao({ ...pedido, observacao: "Atividade de leitura" });
+  assert.ok(texto.startsWith("Olá, Professor Teste."));
+  assert.ok(texto.includes("Turma: Year 6"));
+  assert.ok(texto.includes("Dispositivo: iPad"));
+  assert.ok(texto.includes("Data: 01/12/2026"));
+  assert.ok(texto.includes("Horário: 08:30–09:30"));
+  assert.ok(texto.includes("Observação: Atividade de leitura"));
+  assert.ok(texto.includes("ramal 219"));
+  assert.ok(texto.includes("responda a este e-mail"));
+  assert.ok(!texto.includes("Painel"), "o professor não recebe o link do painel");
+});
+
+test("confirmação: resultado conforme a checagem", () => {
+  const disp = montarConfirmacao({ ...pedido, checagem: "disponivel", quantidade_reservada: 20 }).texto;
+  assert.ok(disp.includes("Disponível: os 20 aparelhos estão reservados para você."));
+  const parc = montarConfirmacao(pedido).texto;
+  assert.ok(parc.includes("Conflito parcial: só 10 de 20 aparelhos ficaram reservados nesse horário."));
+  assert.ok(parc.includes("O TI vai entrar em contato"));
+  const conf = montarConfirmacao({ ...pedido, checagem: "conflito", quantidade_reservada: 0 }).texto;
+  assert.ok(conf.includes("Conflito: não há aparelhos disponíveis nesse horário."));
+  assert.ok(conf.includes("O TI vai entrar em contato"));
+});
+
+test("confirmação: singular para 1 aparelho", () => {
+  const t = montarConfirmacao({ ...pedido, checagem: "disponivel", quantidade: 1, quantidade_reservada: 1 }).texto;
+  assert.ok(t.includes("Disponível: o aparelho está reservado para você."));
 });

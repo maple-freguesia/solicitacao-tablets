@@ -1,6 +1,6 @@
 // POST /functions/v1/pedido: registra o pedido com o login do professor e avisa por e-mail.
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
-import { mensagemRfc2822, montarAviso } from "../_shared/aviso.ts";
+import { mensagemRfc2822, montarAviso, montarConfirmacao } from "../_shared/aviso.ts";
 import type { Pedido } from "../_shared/aviso.ts";
 import { enviarGmail } from "../_shared/gmail.ts";
 import { erroParaProfessor, formatoValido } from "../_shared/erros.ts";
@@ -35,6 +35,17 @@ async function avisar(p: Pedido): Promise<void> {
     if (error) throw new Error(error.code ?? "marcar_aviso");
   } catch (e) {
     console.error("Falha no aviso do pedido", p.id, e instanceof Error ? e.message : "erro");
+  }
+}
+
+// Confirmação para o professor, no e-mail da escola com que ele entrou. Falha aqui não afeta o pedido.
+async function confirmar(p: Pedido): Promise<void> {
+  try {
+    const de = Deno.env.get("AVISO_PARA") ?? "";
+    const { assunto, texto } = montarConfirmacao(p);
+    await enviarGmail(mensagemRfc2822(de, p.email, assunto, texto));
+  } catch (e) {
+    console.error("Falha na confirmação ao professor", p.id, e instanceof Error ? e.message : "erro");
   }
 }
 
@@ -84,7 +95,7 @@ Deno.serve(async (req) => {
   }
 
   const pedido = data as Pedido;
-  EdgeRuntime.waitUntil(avisar(pedido));
+  EdgeRuntime.waitUntil(Promise.all([avisar(pedido), confirmar(pedido)]));
   return resposta(req, 200, {
     id: pedido.id,
     checagem: pedido.checagem,
