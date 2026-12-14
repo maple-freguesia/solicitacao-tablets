@@ -383,3 +383,32 @@ revoke all on function public.marcar_aviso(uuid) from public, anon, authenticate
 grant execute on function public.marcar_andamento(uuid, text) to authenticated;
 grant execute on function public.checar_de_novo(uuid) to authenticated;
 grant execute on function public.marcar_aviso(uuid) to service_role;
+
+-- =====================================================================
+-- Seção 004: guarda dos pedidos até a virada do ano (migração 006, decisão de 14/12/2026)
+-- A partir de 1º de janeiro, os pedidos com data do ano anterior (ou mais antigos) são apagados,
+-- com o histórico (on delete cascade). A rotina roda todo dia, para alcançar a virada mesmo se o
+-- projeto estiver pausado nela. Teste: testes/guarda.sql.
+-- =====================================================================
+
+create extension if not exists pg_cron;
+
+-- Apaga os pedidos com data antes de 1º de janeiro do ano corrente (horário de São Paulo).
+-- Devolve quantos pedidos saíram. Só a rotina do banco chama (sem acesso pela API).
+create function public.limpar_ano_anterior() returns int
+language plpgsql volatile security definer set search_path = ''
+as $$
+declare
+  v_qtd int;
+begin
+  delete from public.pedidos
+  where data < date_trunc('year', (now() at time zone 'America/Sao_Paulo')::date)::date;
+  get diagnostics v_qtd = row_count;
+  return v_qtd;
+end
+$$;
+
+revoke all on function public.limpar_ano_anterior() from public, anon, authenticated;
+
+-- Todo dia às 03:10 UTC (00:10 em São Paulo).
+select cron.schedule('tablets-guarda-anual', '10 3 * * *', 'select public.limpar_ano_anterior()');
